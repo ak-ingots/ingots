@@ -408,6 +408,61 @@ class FactoryTestCase(unittest.TestCase):
             RunsProject().runs.run = Run  # type: ignore[assignment]
 
 
+class BoundRun[RunType: Run](BoundFactory[RunType]):
+    """A bound class of its own: what it tells before creating an entity."""
+
+    def describe(self) -> str:
+        return f"{self.cls.__qualname__} at {self.full_name}"
+
+
+class LoggedBoundRun[RunType: Run](BoundRun[RunType]):
+    pass
+
+
+class BoundRunsUnit(Unit):
+    run = Factory(Run, BoundRun)
+
+
+class BoundRunsProject(Project):
+    runs = Slot(BoundRunsUnit)
+
+
+class BoundClassTestCase(unittest.TestCase):
+    def test_the_instance_is_of_the_bound_class(self) -> None:
+        p = BoundRunsProject()
+        create = p.runs.run
+        t.assert_type(create, BoundRun[Run])
+        self.assertEqual(create.describe(), "Run at runs.run")
+        self.assertIsInstance(create(), Run)
+        self.assertEqual(repr(BoundRunsUnit.run), "Factory(Run, BoundRun)")
+
+    def test_the_full_name_is_that_of_the_entities(self) -> None:
+        p = RunsProject()
+        self.assertEqual(p.runs.run.full_name, p.runs.run().full_name)
+
+    def test_a_bound_factory_is_covariant(self) -> None:
+        p = RunsProject()
+        create: BoundFactory[Entity] = p.runs.run
+        self.assertIsInstance(create(), Run)
+
+    def test_a_subclass_keeps_the_bound_class_or_extends_it(self) -> None:
+        class AppRuns(BoundRunsUnit):
+            run = Factory(LoggedRun, LoggedBoundRun)
+
+        p = BoundRunsProject()
+        create = create_entity(AppRuns, p).run
+        self.assertIsInstance(create, LoggedBoundRun)
+        self.assertIsInstance(create(), LoggedRun)
+        with self.assertRaisesRegex(TypeError, r"Plain\.run = Factory\(Run\) does"):
+
+            class Plain(BoundRunsUnit):
+                run = Factory(Run)  # type: ignore[assignment]
+
+    def test_a_bound_class_extends_bound_factory(self) -> None:
+        with self.assertRaisesRegex(TypeError, "extends BoundFactory"):
+            Factory(Run, lambda factory, owner: owner)
+
+
 class Audit(Entity):
     pass
 
