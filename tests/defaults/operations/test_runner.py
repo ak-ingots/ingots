@@ -5,8 +5,8 @@ import typing as t
 
 from ingots.defaults.operations import (
     BaseOperation,
+    ANONYMOUS,
     Caller,
-    CallersProvider,
     OperationMetadata,
     OperationPermissionsError,
     OperationsResults,
@@ -39,7 +39,7 @@ from .operations_fixtures import (
 )
 
 LOGGER = "ingots.defaults.operations"
-ANONYMOUS: t.Final = Caller(uid="anonymous")
+ROOT: t.Final = Caller(uid="root", is_root=True)
 PAYER: t.Final = Caller(uid="payer", permissions=PAY)
 REFUNDER: t.Final = Caller(uid="refunder", permissions=REFUND)
 CHECKER: t.Final = Caller(uid="checker", permissions=PAY | READ)
@@ -81,7 +81,7 @@ class OperationsTestCase(TestCase):
 class RunTestCase(OperationsTestCase):
     def test_an_operation_gives_its_result(self) -> None:
         run = self.runner.run(
-            self.project.shop.pay, PayParameters(5), self.create_metadata(PAYER)
+            self.project.shop.pay, PayParameters(5), self.create_metadata(caller=PAYER)
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             receipt = asyncio.run(run)
@@ -94,7 +94,7 @@ class RunTestCase(OperationsTestCase):
         )
 
     def test_the_run_takes_the_uid_of_its_caller(self) -> None:
-        metadata = self.create_metadata(PAYER, run_uid="request-1")
+        metadata = self.create_metadata(caller=PAYER, run_uid="request-1")
         with self.assertLogs(LOGGER, "DEBUG"):
             receipt = asyncio.run(
                 self.runner.run(self.project.shop.pay, PayParameters(5), metadata)
@@ -102,7 +102,7 @@ class RunTestCase(OperationsTestCase):
         self.assertEqual(receipt.logged_as, ("request-1", "payer"))
 
     def test_a_chain_of_operations_is_one_run(self) -> None:
-        metadata = self.create_metadata(PAYER)
+        metadata = self.create_metadata(caller=PAYER)
         payments = (PayParameters(1), PayParameters(2))
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             receipts = asyncio.run(
@@ -125,7 +125,7 @@ class RunTestCase(OperationsTestCase):
         run = self.runner.run(
             self.project.shop.checkout,
             (PayParameters(1),),
-            self.create_metadata(REFUNDER),
+            self.create_metadata(caller=REFUNDER),
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             with self.assertRaises(OperationPermissionsError):
@@ -146,7 +146,7 @@ class RunTestCase(OperationsTestCase):
                 self.runner.run(
                     self.project.shop.pay,
                     PayParameters(5),
-                    self.create_metadata(PAYER),
+                    self.create_metadata(caller=PAYER),
                 )
             )
         self.assertEqual(receipt.logged_as, (receipt.run_uid, "payer"))
@@ -160,7 +160,9 @@ class RunTestCase(OperationsTestCase):
             return await asyncio.gather(
                 *(
                     project.operations.runner.run(
-                        project.shop.pay, PayParameters(n), self.create_metadata(PAYER)
+                        project.shop.pay,
+                        PayParameters(n),
+                        self.create_metadata(caller=PAYER),
                     )
                     for n in (1, 2)
                 )
@@ -177,7 +179,9 @@ class RunTestCase(OperationsTestCase):
         with self.assertLogs(LOGGER, "DEBUG"):
             receipt = asyncio.run(
                 self.runner.run_safe(
-                    self.project.shop.pay, PayParameters(5), self.create_metadata(PAYER)
+                    self.project.shop.pay,
+                    PayParameters(5),
+                    self.create_metadata(caller=PAYER),
                 )
             )
         t.assert_type(receipt, Receipt | None)
@@ -193,7 +197,7 @@ class RunTestCase(OperationsTestCase):
                     self.runner.run_safe(
                         self.project.shop.pay,
                         PayParameters(amount),
-                        self.create_metadata(caller),
+                        self.create_metadata(caller=caller),
                     )
                 )
                 self.assertIsNone(result)
@@ -209,7 +213,7 @@ class RunTestCase(OperationsTestCase):
         async def run_cancelled() -> None:
             task = asyncio.create_task(
                 self.runner.run_safe(
-                    self.project.shop.sleep, None, self.create_metadata(PAYER)
+                    self.project.shop.sleep, None, self.create_metadata(caller=PAYER)
                 )
             )
             await asyncio.sleep(0)
@@ -226,7 +230,7 @@ class RunTestCase(OperationsTestCase):
                 self.runner.run(
                     self.project.shop.ping,
                     None,
-                    self.create_metadata(ANONYMOUS),
+                    self.create_metadata(caller=ANONYMOUS),
                 )
             )
         self.assertEqual(
@@ -239,7 +243,9 @@ class RunTestCase(OperationsTestCase):
         self,
     ) -> None:
         run = self.runner.run(
-            self.project.shop.pay, PayParameters(500), self.create_metadata(PAYER)
+            self.project.shop.pay,
+            PayParameters(500),
+            self.create_metadata(caller=PAYER),
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             with self.assertRaises(InsufficientFunds):
@@ -257,7 +263,7 @@ class UnitRunTestCase(OperationsTestCase):
     def test_the_unit_runs_an_operation_with_its_runner(self) -> None:
         operations = self.project.operations
         run = operations.run(
-            self.project.shop.pay, PayParameters(5), self.create_metadata(PAYER)
+            self.project.shop.pay, PayParameters(5), self.create_metadata(caller=PAYER)
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             receipt = asyncio.run(run)
@@ -268,7 +274,9 @@ class UnitRunTestCase(OperationsTestCase):
     def test_the_unit_runs_an_operation_safely(self) -> None:
         operations = self.project.operations
         run = operations.run_safe(
-            self.project.shop.pay, PayParameters(500), self.create_metadata(PAYER)
+            self.project.shop.pay,
+            PayParameters(500),
+            self.create_metadata(caller=PAYER),
         )
         with self.assertLogs(LOGGER, "WARNING"):
             result = asyncio.run(run)
@@ -278,7 +286,7 @@ class UnitRunTestCase(OperationsTestCase):
 
 class RunGroupTestCase(OperationsTestCase):
     def test_a_group_gives_the_result_of_each_by_its_class(self) -> None:
-        metadata = self.create_metadata(CHECKER, run_uid="request-1")
+        metadata = self.create_metadata(caller=CHECKER, run_uid="request-1")
         run = self.project.operations.run_all_in_group(
             self.project.shop.checks, PayParameters(5), metadata
         )
@@ -311,7 +319,7 @@ class RunGroupTestCase(OperationsTestCase):
                 self.runner.run_all_in_group(
                     self.project.shop.handshake,
                     asyncio.Event(),
-                    self.create_metadata(ANONYMOUS),
+                    self.create_metadata(caller=ANONYMOUS),
                 ),
                 1,
             )
@@ -325,7 +333,9 @@ class RunGroupTestCase(OperationsTestCase):
 
     def test_every_operation_runs_to_its_end_whatever_the_others_do(self) -> None:
         run = self.runner.run_all_in_group(
-            self.project.shop.checks, PayParameters(70), self.create_metadata(CHECKER)
+            self.project.shop.checks,
+            PayParameters(70),
+            self.create_metadata(caller=CHECKER),
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             with self.assertRaises(ExceptionGroup) as raised:
@@ -337,7 +347,9 @@ class RunGroupTestCase(OperationsTestCase):
 
     def test_the_failures_are_grouped_in_the_order_of_their_classes(self) -> None:
         run = self.runner.run_all_in_group(
-            self.project.shop.checks, PayParameters(500), self.create_metadata(CHECKER)
+            self.project.shop.checks,
+            PayParameters(500),
+            self.create_metadata(caller=CHECKER),
         )
         with self.assertLogs(LOGGER, "DEBUG"):
             with self.assertRaises(ExceptionGroup) as raised:
@@ -350,7 +362,9 @@ class RunGroupTestCase(OperationsTestCase):
 
     def test_a_caller_refused_one_operation_runs_none(self) -> None:
         run = self.runner.run_all_in_group(
-            self.project.shop.checks, PayParameters(5), self.create_metadata(PAYER)
+            self.project.shop.checks,
+            PayParameters(5),
+            self.create_metadata(caller=PAYER),
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             with self.assertRaises(OperationPermissionsError) as raised:
@@ -371,7 +385,7 @@ class RunGroupTestCase(OperationsTestCase):
         run = project.operations.runner.run_all_in_group(
             project.shop.handshake,
             asyncio.Event(),
-            project.operations.create_metadata(ANONYMOUS),
+            project.operations.create_metadata(caller=ANONYMOUS),
         )
         with self.assertLogs(LOGGER, "DEBUG"):
             with self.assertRaises(asyncio.CancelledError):
@@ -393,7 +407,7 @@ class RunGroupTestCase(OperationsTestCase):
                 project.operations.runner.run_all_in_group(
                     project.shop.sleeps,
                     None,
-                    project.operations.create_metadata(ANONYMOUS),
+                    project.operations.create_metadata(caller=ANONYMOUS),
                 )
             )
             await asyncio.sleep(0.01)
@@ -415,7 +429,7 @@ class RunGroupTestCase(OperationsTestCase):
         run = project.operations.runner.run_all_in_group(
             project.shop.checks,
             PayParameters(5),
-            project.operations.create_metadata(ANONYMOUS),
+            project.operations.create_metadata(caller=ANONYMOUS),
         )
         with self.assertNoLogs(LOGGER, "INFO"):
             results = asyncio.run(run)
@@ -427,7 +441,9 @@ class RunGroupTestCase(OperationsTestCase):
 class RunEachInGroupTestCase(OperationsTestCase):
     def test_each_operation_runs_to_its_end(self) -> None:
         run = self.project.operations.run_each_in_group(
-            self.project.shop.checks, PayParameters(5), self.create_metadata(CHECKER)
+            self.project.shop.checks,
+            PayParameters(5),
+            self.create_metadata(caller=CHECKER),
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             asyncio.run(run)
@@ -443,7 +459,9 @@ class RunEachInGroupTestCase(OperationsTestCase):
 
     def test_a_failure_is_logged_the_others_run(self) -> None:
         run = self.runner.run_each_in_group(
-            self.project.shop.checks, PayParameters(70), self.create_metadata(CHECKER)
+            self.project.shop.checks,
+            PayParameters(70),
+            self.create_metadata(caller=CHECKER),
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             asyncio.run(run)
@@ -455,7 +473,9 @@ class RunEachInGroupTestCase(OperationsTestCase):
 
     def test_an_operation_the_caller_may_not_run_is_skipped(self) -> None:
         run = self.runner.run_each_in_group(
-            self.project.shop.checks, PayParameters(5), self.create_metadata(PAYER)
+            self.project.shop.checks,
+            PayParameters(5),
+            self.create_metadata(caller=PAYER),
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             asyncio.run(run)
@@ -472,7 +492,7 @@ class RunEachInGroupTestCase(OperationsTestCase):
                 self.runner.run_each_in_group(
                     self.project.shop.handshake,
                     asyncio.Event(),
-                    self.create_metadata(ANONYMOUS),
+                    self.create_metadata(caller=ANONYMOUS),
                 ),
                 1,
             )
@@ -496,7 +516,7 @@ class RunEachInGroupTestCase(OperationsTestCase):
         run = project.operations.runner.run_each_in_group(
             project.shop.handshake,
             asyncio.Event(),
-            project.operations.create_metadata(ANONYMOUS),
+            project.operations.create_metadata(caller=ANONYMOUS),
         )
         with self.assertLogs(LOGGER, "DEBUG"):
             with self.assertRaises(asyncio.CancelledError):
@@ -506,7 +526,9 @@ class RunEachInGroupTestCase(OperationsTestCase):
 class PermissionsCheckTestCase(OperationsTestCase):
     def test_a_caller_without_the_permissions_is_refused(self) -> None:
         run = self.runner.run(
-            self.project.shop.pay, PayParameters(5), self.create_metadata(REFUNDER)
+            self.project.shop.pay,
+            PayParameters(5),
+            self.create_metadata(caller=REFUNDER),
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             with self.assertRaises(OperationPermissionsError) as raised:
@@ -524,7 +546,7 @@ class PermissionsCheckTestCase(OperationsTestCase):
         created: list[PayOperation] = []
         project = create_recording_project(created)
         run = project.operations.runner.run(
-            project.shop.pay, PayParameters(5), self.create_metadata(REFUNDER)
+            project.shop.pay, PayParameters(5), self.create_metadata(caller=REFUNDER)
         )
         with self.assertLogs(LOGGER, "DEBUG") as logs:
             with self.assertRaises(OperationPermissionsError):
@@ -538,7 +560,7 @@ class PermissionsCheckTestCase(OperationsTestCase):
                 self.runner.run(
                     self.project.shop.pay,
                     PayParameters(5),
-                    self.create_metadata(CallersProvider.ROOT),
+                    self.create_metadata(caller=ROOT),
                 )
             )
         self.assertEqual(receipt.caller_uid, "root")
@@ -549,7 +571,7 @@ class PermissionsCheckTestCase(OperationsTestCase):
                 self.runner.run(
                     self.project.shop.ping,
                     None,
-                    self.create_metadata(ANONYMOUS),
+                    self.create_metadata(caller=ANONYMOUS),
                 )
             )
         self.assertEqual(pong, "pong")
@@ -584,7 +606,7 @@ class PermissionsCheckTestCase(OperationsTestCase):
         metadata = project.operations.create_metadata
         with self.assertLogs(LOGGER, "DEBUG"):
             refunded = asyncio.run(
-                runner.run(project.shop.refund, 5, metadata(REFUNDER))
+                runner.run(project.shop.refund, 5, metadata(caller=REFUNDER))
             )
         self.assertEqual(refunded, -5)
         RefundProject.EXTRA = PAY
@@ -592,7 +614,7 @@ class PermissionsCheckTestCase(OperationsTestCase):
             self.assertLogs(LOGGER, "DEBUG"),
             self.assertRaises(OperationPermissionsError) as raised,
         ):
-            asyncio.run(runner.run(project.shop.refund, 5, metadata(REFUNDER)))
+            asyncio.run(runner.run(project.shop.refund, 5, metadata(caller=REFUNDER)))
         self.assertEqual(dict(raised.exception.required), {"shop": 3})
 
 
@@ -612,7 +634,7 @@ class DeclarationTestCase(TestCase):
             shop = Slot(UndeclaredUnit)
 
         project = UndeclaredProject()
-        metadata = project.operations.create_metadata(CallersProvider.ROOT)
+        metadata = project.operations.create_metadata(caller=ROOT)
         run = project.operations.run(project.shop.undeclared, None, metadata)
         with self.assertNoLogs(LOGGER, "INFO"):
             with self.assertRaisesRegex(
@@ -643,7 +665,7 @@ class CustomizationTestCase(TestCase):
         run = project.operations.runner.run(
             project.shop.pay,
             PayParameters(5),
-            project.operations.create_metadata(ANONYMOUS),
+            project.operations.create_metadata(caller=ANONYMOUS),
         )
         with self.assertLogs(LOGGER, "DEBUG"):
             receipt = asyncio.run(run)
@@ -658,5 +680,5 @@ class CustomizationTestCase(TestCase):
         class AppProject(ShopProject):
             operations = Slot(AppOperationsUnit)
 
-        metadata = AppProject().operations.create_metadata(ANONYMOUS)
+        metadata = AppProject().operations.create_metadata(caller=ANONYMOUS)
         self.assertEqual(metadata, OperationMetadata(caller=ANONYMOUS, run_uid="run-1"))

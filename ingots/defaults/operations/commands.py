@@ -6,20 +6,20 @@ import abc
 import typing as t
 
 from ..cli import BaseCommand
+from .callers import Caller
 
 if t.TYPE_CHECKING:
     from ingots.defaults.project import Project
     from ingots.puer import BoundFactory
 
-    from .callers import Caller
     from .operation import BaseOperation
 
 
 class BaseOperationCommand[ParametersType, ResultType](BaseCommand):
     """
     A command running an operation, which a subclass gives in
-    :meth:`_get_operation`, for the caller of :meth:`_get_caller`, the root
-    by default, the command line being the operator's. Its ``_run`` calls
+    :meth:`_get_operation`, for the caller of :meth:`_get_caller`, the
+    operator by default, the root. Its ``_run`` calls
     :meth:`run_operation` and does what it needs with the result::
 
         class ListTagsCommand(BaseOperationCommand[None, tuple[Tag, ...]]):
@@ -39,7 +39,7 @@ class BaseOperationCommand[ParametersType, ResultType](BaseCommand):
     async def run_operation(self, parameters: ParametersType) -> ResultType:
         """Runs the operation of the command, giving its result."""
         operations = self.project.operations
-        metadata = operations.create_metadata(self._get_caller())
+        metadata = operations.create_metadata(caller=self._get_caller())
         return await operations.run(self._get_operation(), parameters, metadata)
 
     @abc.abstractmethod
@@ -50,5 +50,8 @@ class BaseOperationCommand[ParametersType, ResultType](BaseCommand):
         raise NotImplementedError(f"{type(self).__qualname__}._get_operation")
 
     def _get_caller(self) -> "Caller":
-        """Who runs the operation: the root, the command line being the operator's."""
-        return self.project.operations.callers.ROOT
+        """
+        Who runs the operation: the operator, the root, who has the shell.
+        Built here, no constant gives it, so that no transport takes it.
+        """
+        return Caller(uid="cli", is_root=True)

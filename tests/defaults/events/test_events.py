@@ -21,7 +21,7 @@ class EventsTestCase(TestCase):
         self.project = EventsProject()
         self.shop: ShopUnit = self.project.shop
         self.events: EventsUnit = self.project.events
-        self.metadata = self.project.operations.create_metadata(CUSTOMER)
+        self.metadata = self.project.operations.create_metadata(caller=CUSTOMER)
 
     def publish(self, amount: int) -> None:
         self.events.publish(self.shop.ev_paid, Paid(amount=amount), self.metadata)
@@ -42,7 +42,7 @@ class PublishTestCase(EventsTestCase):
         project = FullProject()
 
         async def flow() -> None:
-            metadata = project.operations.create_metadata(CUSTOMER)
+            metadata = project.operations.create_metadata(caller=CUSTOMER)
             project.events.publish(project.shop.ev_paid, Paid(amount=5), metadata)
             await project.events.join()
 
@@ -60,7 +60,7 @@ class PublishTestCase(EventsTestCase):
         project = FullProject()
 
         async def flow() -> None:
-            metadata = project.operations.create_metadata(STAFF)
+            metadata = project.operations.create_metadata(caller=STAFF)
             project.events.publish(project.shop.ev_paid, Paid(amount=5), metadata)
             await project.events.join()
 
@@ -72,7 +72,7 @@ class PublishTestCase(EventsTestCase):
         project = FullProject()
 
         async def flow() -> None:
-            metadata = project.operations.create_metadata(CUSTOMER)
+            metadata = project.operations.create_metadata(caller=CUSTOMER)
             project.events.publish(project.shop.ev_paid, Paid(amount=5), metadata)
             await project._do_shut_down()
 
@@ -182,7 +182,7 @@ class HoldTestCase(EventsTestCase):
         project = FullProject()
 
         async def flow() -> None:
-            metadata = project.operations.create_metadata(STAFF)
+            metadata = project.operations.create_metadata(caller=STAFF)
             async with project.events.hold():
                 project.events.publish(project.shop.ev_paid, Paid(amount=5), metadata)
             await project.events.join()

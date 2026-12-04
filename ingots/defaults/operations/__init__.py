@@ -4,12 +4,12 @@ of their caller.
 """
 
 __all__ = (
+    "ANONYMOUS",
     "PERMISSION_BITS",
     "BaseOperation",
     "BaseOperationCommand",
     "BoundPermissions",
     "Caller",
-    "CallersProvider",
     "OperationMetadata",
     "OperationPermissionsError",
     "OperationsOwner",
@@ -27,7 +27,7 @@ import typing as t
 
 from ingots.puer import Slot, Unit
 
-from .callers import Caller, CallersProvider
+from .callers import ANONYMOUS, Caller
 from .checker import PermissionsChecker
 from .commands import BaseOperationCommand
 from .errors import OperationPermissionsError
@@ -52,12 +52,10 @@ class OperationsUnit(Unit):
     in the units of their domains. :meth:`run` runs them with ``runner``,
     :meth:`run_all_in_group` several of them as a whole,
     :meth:`run_each_in_group` several each on its own,
-    ``checker`` lets their callers run them, ``callers`` gives those every
-    project has, the root and the anonymous one; a subclass of any in its
+    ``checker`` lets their callers run them; a subclass of either in its
     slot changes how.
     """
 
-    callers = Slot(CallersProvider)
     checker = Slot(PermissionsChecker)
     runner = Slot(OperationsRunner)
 
@@ -123,10 +121,12 @@ class OperationsUnit(Unit):
         await self.runner.run_each_in_group(factories, parameters, metadata)
 
     def create_metadata(
-        self, caller: Caller, *, run_uid: str | None = None
+        self, *, caller: Caller = ANONYMOUS, run_uid: str | None = None
     ) -> OperationMetadata:
         """
-        The metadata of a new run for ``caller``: ``run_uid`` is the id of
+        The metadata of a new run for ``caller``, :data:`ANONYMOUS` unless
+        given, so that a caller forgotten is refused, never let through; a
+        job of the server has a caller of its own. ``run_uid`` is the id of
         its request, tying the logs of the client and of the server; without
         one, the run takes a new uid.
         """
