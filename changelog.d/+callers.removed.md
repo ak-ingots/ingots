@@ -1,1 +1,0 @@
-Removed `CallersProvider` and the slot `callers` of `OperationsUnit`: the caller of a call that tells no one is the constant `ANONYMOUS`, with no permissions, an operation open to anyone requiring nothing; a caller with what anyone may in an application is of the addon that knows it, the auth for one.

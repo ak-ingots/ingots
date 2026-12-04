@@ -1,1 +1,0 @@
-Added `PERF_MIN_CHANGE`, 3 by default: `perf analyze` marks a change `*` only when the rounds of the roles do not overlap and it is that many percent at least, so that the noise of a quiet host is not told a change.

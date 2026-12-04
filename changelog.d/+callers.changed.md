@@ -1,1 +1,0 @@
-Changed the caller of the commands running an operation to the operator, `Caller(uid="cli", is_root=True)`, built by `BaseOperationCommand._get_caller()`, no constant giving the root; `operations.create_metadata()` takes its arguments by keyword, `caller=` and `run_uid=`, the caller `ANONYMOUS` unless given.

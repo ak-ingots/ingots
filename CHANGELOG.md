@@ -5,6 +5,18 @@ are the previous implementation.
 
 <!-- towncrier release notes start -->
 
+## [0.39.0] - 2026-12-04
+### Added
+- Added `PERF_MIN_CHANGE`, 3 by default: `perf analyze` marks a change `*` only when the rounds of the roles do not overlap and it is that many percent at least, so that the noise of a quiet host is not told a change.
+- Added the bound class of a `Factory`, its second argument, a subclass of `BoundFactory`: `Factory(Order, BoundForm)` is a `BoundForm[Order]` on the instance, a subclass declaring it again with that class or one extending it. `BoundFactory` gives `full_name`, the place of the entities it creates, and is no longer final.
+
+### Changed
+- Changed the caller of the commands running an operation to the operator, `Caller(uid="cli", is_root=True)`, built by `BaseOperationCommand._get_caller()`, no constant giving the root; `operations.create_metadata()` takes its arguments by keyword, `caller=` and `run_uid=`, the caller `ANONYMOUS` unless given.
+- Moved `BaseOperationCommand` from `ingots.defaults.operations` to the command line, `ingots.defaults.cli`: the operations import nothing of it.
+
+### Removed
+- Removed `CallersProvider` and the slot `callers` of `OperationsUnit`: the caller of a call that tells no one is the constant `ANONYMOUS`, with no permissions, an operation open to anyone requiring nothing; a caller with what anyone may in an application is of the addon that knows it, the auth for one.
+
 ## [0.38.0] - 2026-11-26
 ### Added
 - The completion of the command line by bash: `completion bash` prints its
