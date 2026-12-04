@@ -11,6 +11,7 @@ from ingots.puer import Entity
 if t.TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from . import PerfUnit
     from .reports import ReportRow
 
 
@@ -44,9 +45,10 @@ class MedianAnalysis(Entity):
     The candidate against the baseline in a report, a line a point and
     metric: the median of the rounds of each role, the change, marked ``*``
     when the rounds of the roles do not overlap, a change beyond their
-    spread; a point of the candidate alone, the baseline never measured it,
-    told so, not a regression. A scenario shapes its own by a subclass in
-    the slot ``analysis`` of its unit.
+    spread, and it is ``PERF_MIN_CHANGE`` percent at least; a point of the
+    candidate alone, the baseline never measured it, told so, not a
+    regression. A scenario shapes its own by a subclass in the slot
+    ``analysis`` of its unit.
     """
 
     METRICS: t.ClassVar[tuple[str, ...]] = (
@@ -55,6 +57,8 @@ class MedianAnalysis(Entity):
         "p95_ms",
         "cpu_ms_per_call",
     )
+
+    parent: "PerfUnit[t.Any]"
 
     def analyze(self, rows: "Sequence[ReportRow]") -> "Sequence[str]":
         """The lines of the analysis of the rows of a report."""
@@ -95,7 +99,8 @@ class MedianAnalysis(Entity):
         apart = max(baseline.values) < min(candidate.values) or max(
             candidate.values
         ) < min(baseline.values)
-        marks = "*" if apart and len(baseline.values) > 1 else ""
+        is_noise = abs(change) < self.parent._get_configs().PERF_MIN_CHANGE
+        marks = "*" if apart and not is_noise and len(baseline.values) > 1 else ""
         voided = [
             role
             for role, rounds in (("baseline", baseline), ("candidate", candidate))

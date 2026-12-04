@@ -42,6 +42,10 @@ class PerfConfigs(Configs):
     PERF_MIN_CALLS = IntConfig(20)
     PERF_MAX_LOAD_CPU = FloatConfig(0.9)
 
+    # the analysis: a change below it in percent is noise, even when the
+    # rounds do not overlap; a quiet host measured A/A within 2%
+    PERF_MIN_CHANGE = FloatConfig(3.0)
+
     # where the files go, a relative path of the stand: the seed and the
     # parts of a point, out of git, the reports
     PERF_WORK = StrConfig("work")

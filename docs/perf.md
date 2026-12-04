@@ -121,7 +121,8 @@ later winning.
 - `perf analyze RUN`: the report of a run, the candidate against the
   baseline, a line a point and metric: the median of the rounds of each
   role and the change, marked `*` when the rounds of the roles do not
-  overlap; a point the baseline never measured told so, not a regression.
+  overlap and it is `PERF_MIN_CHANGE` percent at least, 3 by default; a
+  point the baseline never measured told so, not a regression.
   The slot `analysis` of the unit holds a
   {py:class}`~ingots.perf.MedianAnalysis`, a scenario gives its own.
 - `perf smoke`: a point dry, in the process: a group, a run of each client;
