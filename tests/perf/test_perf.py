@@ -411,6 +411,10 @@ class AnalyzeTestCase(PerfTestCase):
             ("baseline", 2, "echo", 8, "rps", 110),
             ("candidate", 1, "echo", 8, "rps", 130),
             ("candidate", 2, "echo", 8, "rps", 140),
+            ("baseline", 1, "echo", 8, "cpu_ms_per_call", 1.0),
+            ("baseline", 2, "echo", 8, "cpu_ms_per_call", 1.01),
+            ("candidate", 1, "echo", 8, "cpu_ms_per_call", 1.02),
+            ("candidate", 2, "echo", 8, "cpu_ms_per_call", 1.03),
             ("baseline", 1, "echo", 8, "p50_ms", 2),
             ("baseline", 2, "echo", 8, "p50_ms", 3),
             ("candidate", 1, "echo", 8, "p50_ms", 2.5),
@@ -430,6 +434,7 @@ class AnalyzeTestCase(PerfTestCase):
             out.splitlines(),
             [
                 "echo, r9: baseline -> candidate",
+                "echo 8 cpu_ms_per_call: 1.005 -> 1.025 (+2.0%) void in candidate",
                 "echo 8 p50_ms: 2.500 -> 2.450 (-2.0%) void in candidate",
                 "echo 8 rps: 105.000 -> 135.000 (+28.6%)* void in candidate",
                 "echo 16 rps: the candidate alone",
