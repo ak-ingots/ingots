@@ -71,6 +71,12 @@ gives before creating any. The caller owns what it creates, so the project
 neither walks nor shuts it down; a component or a unit has a slot. A
 subclass customizes a factory as it does a slot.
 
+A factory may be given a bound class of its own, extending `BoundFactory`:
+`Factory(Order, BoundForm)` is a `BoundForm[Order]` on the instance, doing
+at the place of the factory, its `full_name`, what the entities need
+before one is created, as checking what makes one. A subclass declares
+the factory again with that bound class or one extending it.
+
 Several classes have a {py:class}`~ingots.puer.slots.Factories`, one
 entity of each on every call, in their order: the operations run together
 by the defaults. Its type is given, `Factories[BaseOperation[Order, t.Any]]`,

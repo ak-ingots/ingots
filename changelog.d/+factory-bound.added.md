@@ -1,0 +1,1 @@
+Added the bound class of a `Factory`, its second argument, a subclass of `BoundFactory`: `Factory(Order, BoundForm)` is a `BoundForm[Order]` on the instance, a subclass declaring it again with that class or one extending it. `BoundFactory` gives `full_name`, the place of the entities it creates, and is no longer final.
