@@ -69,9 +69,9 @@ class OperationCommandTestCase(TestCase):
             ).run()
         return code, out.getvalue()
 
-    def test_the_command_runs_its_operation_as_the_root(self) -> None:
+    def test_the_command_runs_its_operation_as_the_operator(self) -> None:
         with self.assertLogs("ingots.defaults.operations", "DEBUG"):
-            self.assertEqual(self.run_project("shop", "pay"), (0, "5 root\n"))
+            self.assertEqual(self.run_project("shop", "pay"), (0, "5 cli\n"))
 
     def test_the_caller_of_the_command_is_its_hook(self) -> None:
         with self.assertLogs("ingots", "INFO") as logs:

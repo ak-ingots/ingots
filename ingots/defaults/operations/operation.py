@@ -69,7 +69,7 @@ class BaseOperation[ParametersType, ResultType](Entity):
         receipt = await project.operations.run(
             project.shop.pay,
             parameters,
-            project.operations.create_metadata(caller, run_uid=request_id),
+            project.operations.create_metadata(caller=caller, run_uid=request_id),
         )
 
     What a caller needs to run it is :meth:`get_permissions`, of its hook

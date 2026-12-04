@@ -54,7 +54,7 @@ of its protocol into the parameters of one operation or more and their
 results back; the unit of the operations runs them:
 
 ```python
-metadata = project.operations.create_metadata(caller, run_uid=request_id)
+metadata = project.operations.create_metadata(caller=caller, run_uid=request_id)
 receipt = await project.operations.run(
     project.shop.pay, PayParameters(amount=5), metadata
 )
@@ -92,23 +92,16 @@ receipt = await project.operations.run(
 
 A `Caller` is immutable: its `uid`, its `Permissions` and `is_root`.
 
-The callers every project has are those of `operations.callers`, a
-{py:class}`~ingots.defaults.operations.CallersProvider`: its attribute
-`ROOT` runs any operation, a command of the operator for one; `get_anonymous()` gives the caller of a call that tells no one, a
-server's, with what anyone may, nothing by default. An application or an
-addon adds to it by the hook `_get_anonymous_permissions()` of a subclass
-in the slot, each to what its base gives, so that none takes away what
-another gave:
-
-```python
-class AppCallers(CallersProvider):
-    project: "AppProject"
-
-    @t.override
-    def _get_anonymous_permissions(self) -> Permissions:
-        shop = self.project.shop.permissions
-        return super()._get_anonymous_permissions() | shop(shop.flags.PAY)
-```
+The caller of a call that tells no one is
+{py:data}`~ingots.defaults.operations.ANONYMOUS`, with no permissions: it
+runs only the operations that require nothing, so an operation open to
+anyone requires nothing. A transport gives it by default, and
+`operations.create_metadata()` takes it unless given a caller: one
+forgotten is refused, never let through. A caller with more, what anyone
+may in an application, is of the addon that knows it, the auth for one; a
+job of the server has a caller of its own. The operator of the command
+line runs as the root, which its commands build, no constant giving it,
+so that no transport takes it.
 
 `Permissions` are immutable too, a bit mask per domain: `|` merges two,
 `-` takes one out of the other, `has()` tells whether they cover others.
@@ -196,9 +189,8 @@ class SellOperation(BaseOperation[SaleParameters, Receipt]):
 A command of the command line that runs an operation extends
 {py:class}`~ingots.defaults.operations.BaseOperationCommand`: it gives the
 operation in `_get_operation()` and calls `run_operation()` in its `_run()`,
-doing what it needs with the result. It runs as the root,
-`operations.callers.ROOT`, the command line being the operator's, unless
-`_get_caller()` says otherwise:
+doing what it needs with the result. It runs as the operator,
+`Caller(uid="cli", is_root=True)`, unless `_get_caller()` says otherwise:
 
 ```python
 class PayCommand(BaseOperationCommand[PayParameters, Receipt]):
