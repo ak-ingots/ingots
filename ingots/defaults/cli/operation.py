@@ -5,14 +5,14 @@ __all__ = ("BaseOperationCommand",)
 import abc
 import typing as t
 
-from ..cli import BaseCommand
-from .callers import Caller
+from ingots.defaults.operations import Caller
+
+from .command import BaseCommand
 
 if t.TYPE_CHECKING:
+    from ingots.defaults.operations import BaseOperation
     from ingots.defaults.project import Project
     from ingots.puer import BoundFactory
-
-    from .operation import BaseOperation
 
 
 class BaseOperationCommand[ParametersType, ResultType](BaseCommand):

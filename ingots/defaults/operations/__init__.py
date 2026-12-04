@@ -7,7 +7,6 @@ __all__ = (
     "ANONYMOUS",
     "PERMISSION_BITS",
     "BaseOperation",
-    "BaseOperationCommand",
     "BoundPermissions",
     "Caller",
     "OperationMetadata",
@@ -29,7 +28,6 @@ from ingots.puer import Slot, Unit
 
 from .callers import ANONYMOUS, Caller
 from .checker import PermissionsChecker
-from .commands import BaseOperationCommand
 from .errors import OperationPermissionsError
 from .operation import BaseOperation, OperationMetadata, OperationsOwner
 from .permissions import (
