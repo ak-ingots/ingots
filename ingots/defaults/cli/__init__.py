@@ -11,6 +11,7 @@ domains hold no command.
 
 __all__ = (
     "BaseCommand",
+    "BaseOperationCommand",
     "BashCompletion",
     "BashCompletionCliArgs",
     "BashCompletionCommand",
@@ -64,6 +65,7 @@ from .extensions.components import (
 from .extensions.logging import LoggingCommandsUnit, LoggingInfoCommand
 from .extensions.settings import ListConfigsCommand, SettingsCommandsUnit
 from .node import CliNode
+from .operation import BaseOperationCommand
 from .parser import CliParser, CliTree, ParsedCommandLine
 from .runner import CommandRunner, CommandRunnerCliArgs
 from .unit import CommandsUnit

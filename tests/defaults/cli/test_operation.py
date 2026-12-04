@@ -3,13 +3,17 @@ import io
 import typing as t
 from unittest import mock
 
-from ingots.defaults.cli import CliUnit, CommandRunner, CommandsUnit
-from ingots.defaults.operations import BaseOperationCommand, Caller
+from ingots.defaults.cli import (
+    BaseOperationCommand,
+    CliUnit,
+    CommandRunner,
+    CommandsUnit,
+)
+from ingots.defaults.operations import Caller
 from ingots.puer import Slot
 
 from tests import TestCase
-
-from .operations_fixtures import (
+from tests.defaults.operations.operations_fixtures import (
     PayOperation,
     PayParameters,
     REFUND,

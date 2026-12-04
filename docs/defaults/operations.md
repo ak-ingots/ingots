@@ -184,26 +184,6 @@ class SellOperation(BaseOperation[SaleParameters, Receipt]):
         return permissions(permissions.flags.SELL) | move.get_permissions()
 ```
 
-## Commands running an operation
-
-A command of the command line that runs an operation extends
-{py:class}`~ingots.defaults.operations.BaseOperationCommand`: it gives the
-operation in `_get_operation()` and calls `run_operation()` in its `_run()`,
-doing what it needs with the result. It runs as the operator,
-`Caller(uid="cli", is_root=True)`, unless `_get_caller()` says otherwise:
-
-```python
-class PayCommand(BaseOperationCommand[PayParameters, Receipt]):
-    @t.override
-    def _get_operation(self) -> "BoundFactory[PayOperation]":
-        return self.project.shop.pay
-
-    @t.override
-    async def _run(self) -> None:
-        receipt = await self.run_operation(PayParameters(amount=5))
-        print(receipt.amount)
-```
-
 ## Operations run together
 
 Operations taking the same parameters, the checks of an order for one, run
