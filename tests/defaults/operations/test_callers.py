@@ -6,9 +6,8 @@ from ingots.defaults.operations import (
     OperationPermissionsError,
 )
 
-from tests import TestCase
-
 from .operations_fixtures import PayParameters, ShopProject
+from tests import TestCase
 
 
 class CallersTestCase(TestCase):

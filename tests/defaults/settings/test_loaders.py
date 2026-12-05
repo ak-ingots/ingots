@@ -9,19 +9,16 @@ import typing as t
 from unittest import mock
 
 from ingots.defaults import Project
-from ingots.defaults.cli import ProjectCliArgs
+from ingots.defaults.cli import CliParser, CommandRunner, ProjectCliArgs
 from ingots.defaults.settings import ConfigsError, SettingsUnit
 from ingots.defaults.settings.loaders import FileLoader, JsonFormat, Overrides
 from ingots.puer import Slot
-from ingots.defaults.cli import CliParser, CommandRunner
-
-from tests import TestCase
 
 from .settings_fixtures import (
     AppProject,
     AppSettingsUnit,
-    Mode,
     DefaultPrefixProject,
+    Mode,
     StrictProject,
     VaultLoader,
     VaultProject,
@@ -29,6 +26,7 @@ from .settings_fixtures import (
     VerboseCliArgs,
     VerboseProject,
 )
+from tests import TestCase
 
 
 class LoaderTestCase(TestCase):

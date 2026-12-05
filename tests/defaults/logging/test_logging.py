@@ -6,15 +6,13 @@ import os
 import typing as t
 from unittest import mock
 
-from ingots.defaults.cli import ProjectCliArgs
+from ingots.defaults.cli import CommandRunner, ProjectCliArgs
 from ingots.defaults.logging import configure_startup_logging
 from ingots.defaults.logging.context import LogContextFilter
 from ingots.defaults.logging.startup import STARTUP_LOGGING_FORMAT
-from ingots.defaults.cli import CommandRunner
-
-from tests import TestCase
 
 from .logging_fixtures import REQUEST_ID, LoggingProject
+from tests import TestCase
 
 
 class StartupLoggingTestCase(TestCase):

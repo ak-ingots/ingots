@@ -8,9 +8,8 @@ import logging
 import typing as t
 from dataclasses import dataclass
 
-from ingots.puer import BaseRunner
-
 from ingots.defaults.settings.configs import Configs
+from ingots.puer import BaseRunner
 
 from .command import BaseCommand
 from .data import ProjectCliArgs

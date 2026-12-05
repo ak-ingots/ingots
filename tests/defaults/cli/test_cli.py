@@ -16,18 +16,17 @@ from ingots.defaults.cli import (
 from ingots.defaults.components import ComponentsUnit
 from ingots.puer import Slot
 
-from tests import TestCase
-
 from .cli_fixtures import (
     EVENTS,
     PROJECTS,
-    GreetCommand,
     GreetArgs,
-    GreetingsUnit,
+    GreetCommand,
     GreetingsArgs,
+    GreetingsUnit,
     ShopCliUnit,
     ShopProject,
 )
+from tests import TestCase
 
 
 def list_tree(tree: CliTree, indent: str = "") -> list[str]:

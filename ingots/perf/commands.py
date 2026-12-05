@@ -32,10 +32,16 @@ from ingots.puer import Slot
 
 from .clients import Recorder
 from .configs import iter_perf_configs
-from .loader import get_stand
 from .errors import SmokeFailedError
-from .points import POINT_ACTION, PointPart, measure_actions, read_cgroups
-from .points import read_swap_in, show
+from .loader import get_stand
+from .points import (
+    POINT_ACTION,
+    PointPart,
+    measure_actions,
+    read_cgroups,
+    read_swap_in,
+    show,
+)
 from .reports import ReportRow, show_config
 
 if t.TYPE_CHECKING:

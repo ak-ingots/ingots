@@ -6,8 +6,6 @@ from collections.abc import Iterator
 from ingots.puer import Component, Project, ProjectState, create_entity
 from ingots.puer.components import is_configured
 
-from tests import TestCase
-
 from .components_fixtures import (
     EVENTS,
     ComponentsProject,
@@ -16,6 +14,7 @@ from .components_fixtures import (
     LoopProject,
     Store,
 )
+from tests import TestCase
 
 
 class ComponentTestCase(TestCase):

@@ -1,6 +1,7 @@
 import contextlib
 import io
 
+from ingots.defaults.cli import CommandRunner
 from ingots.defaults.settings.configs import (
     BoolConfig,
     Configs,
@@ -8,9 +9,6 @@ from ingots.defaults.settings.configs import (
     get_config,
     iter_configs,
 )
-from ingots.defaults.cli import CommandRunner
-
-from tests import TestCase
 
 from .settings_fixtures import (
     AppConfigs,
@@ -19,6 +17,7 @@ from .settings_fixtures import (
     HttpConfigs,
     Mode,
 )
+from tests import TestCase
 
 
 class ConfigsTestCase(TestCase):

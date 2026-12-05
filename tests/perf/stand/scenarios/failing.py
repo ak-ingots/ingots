@@ -1,12 +1,16 @@
 """A scenario of mistakes: an action that errs, a client that measures nothing."""
 
 import typing as t
+
 from ingots.defaults.settings.configs import BoolConfig
 from ingots.perf import LoadClient, LoadGroup, PerfUnit
 from ingots.puer import Slot
 
-from tests.perf.fixtures import ScenariosConfigs, ScenariosProject
-from tests.perf.fixtures import ScenariosSettingsUnit
+from tests.perf.fixtures import (
+    ScenariosConfigs,
+    ScenariosProject,
+    ScenariosSettingsUnit,
+)
 
 
 class FailingConfigs(ScenariosConfigs):

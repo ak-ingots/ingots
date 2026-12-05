@@ -26,17 +26,16 @@ from ingots.perf import (
     SmokeFailedError,
     find_configs_files,
     load_scenario,
+    points,
     run_scenario,
 )
-from ingots.perf import points
 from ingots.perf.__main__ import main
 from ingots.perf.commands import run_clients
 from ingots.perf.points import PointPart, measure_actions, read_cgroups
 from ingots.puer import Slot
 
-from tests import TestCase
-
 from .fixtures import STAND, ScenariosProject
+from tests import TestCase
 
 SCENARIOS = STAND / "scenarios"
 PERF_INI = STAND / "perf.ini"

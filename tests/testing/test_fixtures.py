@@ -8,11 +8,10 @@ from unittest import mock
 from ingots.puer.constants import ProjectState
 from ingots.testing import FIXTURE_CONFIGS, ProjectFixture, ProjectTestCase
 
-from tests import TestCase
-
 # the module, not its test cases: they run by the tests here, not by discovery
 from . import cases_fixtures as fixtures
 from .cases_fixtures import SEEN, SHUT_DOWN, CacheProject
+from tests import TestCase
 
 
 class ProjectFixtureTestCase(TestCase):

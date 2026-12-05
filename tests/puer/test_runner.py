@@ -6,8 +6,6 @@ import sys
 import typing as t
 from unittest import mock
 
-from tests import TestCase
-
 from .runner_fixtures import (
     EVENTS,
     PROJECTS,
@@ -24,6 +22,7 @@ from .runner_fixtures import (
     StubbornRunner,
     UnkillableRunner,
 )
+from tests import TestCase
 
 
 class RunnerTestCase(TestCase):

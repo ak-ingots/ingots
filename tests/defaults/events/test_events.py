@@ -6,9 +6,8 @@ import warnings
 from ingots.defaults.events import EventsUnit
 from ingots.defaults.operations import Caller
 
-from tests import TestCase
-
 from .events_fixtures import AUDIT, EventsProject, FullProject, Paid, ShopUnit
+from tests import TestCase
 
 LOGGER = "ingots.defaults.operations"
 CUSTOMER: t.Final = Caller(uid="customer")

@@ -63,6 +63,7 @@ dev = [
     "flake8",
     "flake8-class-attributes-order",
     "flake8-pyproject",
+    "isort",
     "mypy",
 ]
 changelog = ["towncrier"]
@@ -74,6 +75,10 @@ doc = [
 
 [tool.black]
 line-length = 88
+
+[tool.isort]
+profile = "black"
+known_local_folder = ["tests", "project", "extensions"]
 
 [tool.flake8]
 exclude = [".git", ".venv"]

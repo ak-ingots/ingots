@@ -7,7 +7,7 @@ pkg1's entity at the bottom.
 
 import typing as t
 
-from ingots.puer import Entity, Project, Unit, Slot
+from ingots.puer import Entity, Project, Slot, Unit
 
 # a default every addon may extend, like settings
 

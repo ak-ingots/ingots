@@ -15,9 +15,8 @@ from ingots.defaults.operations import (
 )
 from ingots.puer import Project, Slot, Unit
 
-from tests import TestCase
-
 from .operations_fixtures import PAY, READ, REFUND, ShopProject, ShopUnit, StockUnit
+from tests import TestCase
 
 ANONYMOUS: t.Final = Caller(uid="anonymous")
 Shop: t.Final = ShopUnit.Flags

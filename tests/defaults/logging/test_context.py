@@ -8,9 +8,8 @@ from ingots.defaults.logging.context import (
     get_log_context,
 )
 
-from tests import TestCase
-
 from .logging_fixtures import REQUEST_ID, RUN_ID
+from tests import TestCase
 
 
 class LogContextTestCase(TestCase):
