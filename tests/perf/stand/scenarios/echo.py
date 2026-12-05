@@ -5,8 +5,8 @@ import typing as t
 
 from ingots.perf import LoadClient, LoadGroup, PerfUnit
 from ingots.puer import Slot
-from project import TEXT
 
+from project import TEXT
 from tests.perf.fixtures import ScenariosProject
 
 

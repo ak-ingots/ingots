@@ -53,8 +53,8 @@ from pathlib import Path
 from ingots.defaults import Project
 from ingots.puer import Slot, Unit
 
-from .clients import Call, LoadClient, LoadGroup, Recorder
 from .analyses import Comparison, MedianAnalysis, Rounds, Series
+from .clients import Call, LoadClient, LoadGroup, Recorder
 from .commands import (
     AnalyzeCliArgs,
     AnalyzeCommand,

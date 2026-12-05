@@ -24,8 +24,9 @@ check: lint test coverage wheel-test doc cl-check  ## Every check: lint, test, c
 
 # docs/conf.py extends Sphinx: mypy needs the doc group to see it.
 .PHONY: lint
-lint:  ## black --check, flake8, mypy --strict
+lint:  ## black --check, isort --check, flake8, mypy --strict
 	uv run black --check --diff $(SRC)
+	uv run isort --check-only --diff $(SRC)
 	uv run flake8 $(SRC)
 	uv run --group doc mypy $(filter-out examples,$(SRC))
 	# an example is an application of its own, its modules at its root
@@ -65,7 +66,8 @@ installed-test:
 ##@ Code
 
 .PHONY: format
-format:  ## Format code with black
+format:  ## Format code with isort and black
+	uv run isort $(SRC)
 	uv run black $(SRC)
 
 

@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from ingots.defaults import Project
 from ingots.defaults.cli import CliUnit, ProjectCliArgs
 from ingots.defaults.settings import SettingsUnit
-from ingots.defaults.settings.loaders import BaseLoader, Overrides
 from ingots.defaults.settings.configs import (
     BoolConfig,
     Configs,
@@ -18,6 +17,7 @@ from ingots.defaults.settings.configs import (
     StrConfig,
     TupleConfig,
 )
+from ingots.defaults.settings.loaders import BaseLoader, Overrides
 from ingots.puer import Slot
 
 

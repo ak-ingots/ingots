@@ -13,17 +13,16 @@ from ingots.defaults.settings.configs import (
     EnumConfig,
     FloatConfig,
     IntConfig,
+    ListConfig,
     LogLevelConfig,
     SecureStrConfig,
     StrConfig,
     TimeConfig,
-    ListConfig,
     TupleConfig,
 )
 
-from tests import TestCase
-
 from .settings_fixtures import Mode
+from tests import TestCase
 
 
 class Cased(enum.Enum):

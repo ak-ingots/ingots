@@ -4,13 +4,12 @@ import os
 import typing as t
 from unittest import mock
 
-from ingots.puer import Component
 from ingots.defaults.cli import CommandRunner
+from ingots.puer import Component
 from ingots.puer.components import is_configured
 
-from tests import TestCase
-
 from .components_fixtures import EVENTS, ComponentsProject
+from tests import TestCase
 
 
 class ComponentsTestCase(TestCase):

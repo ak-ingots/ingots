@@ -8,8 +8,8 @@ import pathlib
 
 from ingots.defaults.settings import SettingsUnit
 from ingots.defaults.settings.configs import IntConfig
-from ingots.puer import Entity, Slot
 from ingots.perf import PerfConfigs, PerfStandProject
+from ingots.puer import Entity, Slot
 
 STAND = pathlib.Path(__file__).parent / "stand"
 

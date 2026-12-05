@@ -12,9 +12,8 @@ from ingots.defaults.cli import CommandRunner
 from ingots.testing import OutsideRunError, RunTestsCommand, TestsFailedError
 from ingots.testing.commands import get_package
 
-from tests import TestCase
-
 from .cases_fixtures import CacheProject
+from tests import TestCase
 
 RUNS = pathlib.Path(__file__).parent / "runs"
 

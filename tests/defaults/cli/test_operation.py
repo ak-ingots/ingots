@@ -14,9 +14,9 @@ from ingots.puer import Slot
 
 from tests import TestCase
 from tests.defaults.operations.operations_fixtures import (
+    REFUND,
     PayOperation,
     PayParameters,
-    REFUND,
     Receipt,
     ShopProject,
 )

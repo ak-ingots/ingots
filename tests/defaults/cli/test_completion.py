@@ -13,9 +13,8 @@ from ingots.defaults.cli import (
     RunComponentsForeverCommand,
 )
 
-from tests import TestCase
-
 from .completion_fixtures import GameProject, ShopProject, build, complete
+from tests import TestCase
 
 ROOT = ["--config", "--configs-file", "--debug", "--graceful-timeout"]
 

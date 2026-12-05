@@ -12,8 +12,7 @@ import subprocess
 import typing as t
 
 from ingots.defaults import Project
-from ingots.defaults.cli import CliUnit, CommandRunner, CommandsUnit
-from ingots.defaults.cli import BaseCommand
+from ingots.defaults.cli import BaseCommand, CliUnit, CommandRunner, CommandsUnit
 from ingots.defaults.settings import SettingsUnit
 from ingots.defaults.settings.configs import Configs, IntConfig
 from ingots.puer import Component, Slot, Unit

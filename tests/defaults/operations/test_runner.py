@@ -4,8 +4,8 @@ import re
 import typing as t
 
 from ingots.defaults.operations import (
-    BaseOperation,
     ANONYMOUS,
+    BaseOperation,
     Caller,
     OperationMetadata,
     OperationPermissionsError,
@@ -17,9 +17,10 @@ from ingots.defaults.operations import (
 from ingots.defaults.operations.runner import RUN_UID
 from ingots.puer import Factories, Factory, Slot
 
-from tests import TestCase
-
 from .operations_fixtures import (
+    PAY,
+    READ,
+    REFUND,
     CancelledOperation,
     InsufficientFunds,
     LimitExceeded,
@@ -27,9 +28,6 @@ from .operations_fixtures import (
     PayOperation,
     PayParameters,
     PingOperation,
-    PAY,
-    READ,
-    REFUND,
     Receipt,
     ShopProject,
     ShopUnit,
@@ -37,6 +35,7 @@ from .operations_fixtures import (
     SleepOperation,
     WaitOperation,
 )
+from tests import TestCase
 
 LOGGER = "ingots.defaults.operations"
 ROOT: t.Final = Caller(uid="root", is_root=True)
