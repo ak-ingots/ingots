@@ -8,5 +8,6 @@ __all__ = (
     "operation",
     "permissions",
     "project",
+    "test_case",
     "unit",
 )

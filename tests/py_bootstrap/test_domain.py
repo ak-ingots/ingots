@@ -39,6 +39,10 @@ class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
         "ingots/component": {"name": "demo-shop"},
         "ingots/operation": {"name": "demo-shop"},
         "ingots/permissions": {"name": "demo-shop"},
+        "ingots/test_case": {
+            "name": "demo-shop",
+            "project": "demo.project.DemoProject",
+        },
     }
 
 
@@ -233,3 +237,43 @@ class PermissionsTestCase(unittest.TestCase):
 
     def test_the_generated_files_are_valid_and_formatted(self) -> None:
         assert_generated_files_are_formatted(self, "ingots/permissions", NAMES[:2])
+
+
+class TestCaseBootstrapTestCase(unittest.TestCase):
+    PROJECT = "ingot_shop.project.ShopProject"
+
+    def test_the_test_goes_into_the_tests_mirroring_its_parent(self) -> None:
+        params = {
+            "name": "shop",
+            "parent": "ingot_shop.orders",
+            "project": self.PROJECT,
+        }
+        with built("ingots/test_case", params) as out:
+            test = out / "tests/orders/test_shop.py"
+            self.assertIn(
+                "from ingot_shop.project import ShopProject", test.read_text()
+            )
+            self.assertIn("class ShopTestCase(ProjectTestCase)", test.read_text())
+
+    def test_without_a_parent_the_test_is_at_the_root_of_the_tests(self) -> None:
+        params = {"name": "shop", "project": self.PROJECT}
+        with built("ingots/test_case", params) as out:
+            self.assertTrue((out / "tests/test_shop.py").is_file())
+
+    def test_a_parent_of_one_part_is_the_root_of_the_tests(self) -> None:
+        params = {"name": "shop", "parent": "x", "project": self.PROJECT}
+        with built("ingots/test_case", params) as out:
+            self.assertTrue((out / "tests/test_shop.py").is_file())
+
+    def test_the_generated_files_are_valid_and_formatted(self) -> None:
+        cases = tuple({**case, "project": self.PROJECT} for case in NAMES[:2])
+        assert_generated_files_are_formatted(self, "ingots/test_case", cases)
+
+    def test_a_project_that_is_a_module_is_refused(self) -> None:
+        for project in ("ingot_shop.project", "ShopProject"):
+            with self.subTest(project=project):
+                with self.assertRaises(BootstrapError):
+                    with built(
+                        "ingots/test_case", {"name": "shop", "project": project}
+                    ):
+                        pass
