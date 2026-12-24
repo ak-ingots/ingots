@@ -1,11 +1,15 @@
 """A project: the settings, the logging and the project of an addon or an
 application, an entry point and a test."""
 
+__all__ = ("DESCRIPTION", "Params")
+
 import keyword
 import re
 
 from py_bootstrap import params
 from py_bootstrap.errors import BootstrapError
+
+from ingots.py_bootstrap import OPTIONAL_DOTTED
 
 DESCRIPTION = (
     "A project: its settings and logging units, the project, an entry "
@@ -27,8 +31,8 @@ class Params(params.Params):
     )
     parent = params.Param(
         "",
-        pattern=r"([a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*)?",
-        cli_help="the package it goes into, dotted; empty is the root; " "needs a name",
+        pattern=OPTIONAL_DOTTED,
+        cli_help="the package it goes into, dotted; empty is the root; needs a name",
     )
 
     @params.computed
@@ -76,12 +80,8 @@ class Params(params.Params):
         return "" if self.is_flat else "."
 
     @params.computed
-    def project_import(self) -> str:
-        module = "project" if self.is_flat else self._import_path
-        line = f"from {module} import {self.class_name}Project"
-        if len(line) <= 88:
-            return line
-        return f"from {module} import (\n    {self.class_name}Project,\n)"
+    def project_module(self) -> str:
+        return "project" if self.is_flat else self._import_path
 
     @params.computed
     def run_command(self) -> str:

@@ -1,27 +1,24 @@
 """The permission flags of a unit, in the module ``permissions`` of its package."""
 
-from py_bootstrap.params import NameParams, Param, computed
+__all__ = ("DESCRIPTION", "Params")
+
+import typing as t
+
+from py_bootstrap.params import Param, computed
+
+from ingots.py_bootstrap import DOTTED
+from ingots.py_bootstrap import Params as DomainParams
 
 DESCRIPTION = "The permission flags of a unit, in its package, and a test"
 
 
-class Params(NameParams):
+class Params(DomainParams):
     parent = Param(
-        "",
-        pattern=r"([a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*)?",
-        cli_help="the package of the unit the module goes into, dotted; "
-        "empty is the root",
+        pattern=DOTTED,
+        cli_help="the package of the unit the module goes into, dotted",
     )
 
     @computed
+    @t.override
     def import_path(self) -> str:
-        return f"{self.parent}.permissions" if self.parent else "permissions"
-
-    @computed
-    def parent_dir(self) -> str:
-        return self.parent.replace(".", "/") + "/" if self.parent else ""
-
-    @computed
-    def tests_parent_dir(self) -> str:
-        _, _, rest = self.parent.partition(".")
-        return rest.replace(".", "/") + "/" if rest else ""
+        return f"{self.parent}.permissions"

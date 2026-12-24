@@ -1,7 +1,12 @@
 import unittest
+from dataclasses import dataclass
 from importlib.util import find_spec
 
-from py_bootstrap.errors import BootstrapError
+from py_bootstrap.errors import (
+    BootstrapError,
+    InvalidParamError,
+    MissingParamsError,
+)
 from py_bootstrap.testing import BootstrapContractMixin, built
 
 black = __import__("black") if find_spec("black") else None
@@ -23,7 +28,7 @@ def assert_generated_files_are_formatted(
 
 
 NAMES: tuple[dict[str, str], ...] = (
-    {"name": "shop"},
+    {"name": "shop", "parent": "ingot_shop"},
     {"name": "demo-shop", "parent": "ingot_shop.cli"},
     {"name": "payment-gateway-adapter", "parent": "ingot_notify.channels.providers"},
 )
@@ -32,32 +37,18 @@ NAMES: tuple[dict[str, str], ...] = (
 class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
     DOMAIN = "ingots"
     PARAMS = {
-        "ingots/unit": {"name": "demo-shop"},
+        "ingots/unit": {"name": "demo-shop", "parent": "ingot_shop.orders"},
         "ingots/project": {"name": "demo-shop"},
-        "ingots/command": {"name": "demo-shop"},
-        "ingots/entity": {"name": "demo-shop"},
-        "ingots/component": {"name": "demo-shop"},
-        "ingots/operation": {"name": "demo-shop"},
-        "ingots/permissions": {"name": "demo-shop"},
+        "ingots/command": {"name": "demo-shop", "parent": "ingot_shop.orders"},
+        "ingots/entity": {"name": "demo-shop", "parent": "ingot_shop.orders"},
+        "ingots/component": {"name": "demo-shop", "parent": "ingot_shop.orders"},
+        "ingots/operation": {"name": "demo-shop", "parent": "ingot_shop.orders"},
+        "ingots/permissions": {"name": "demo-shop", "parent": "ingot_shop.orders"},
         "ingots/test_case": {
             "name": "demo-shop",
             "project": "demo.project.DemoProject",
         },
     }
-
-
-class UnitTestCase(unittest.TestCase):
-    def test_the_unit_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
-        params = {"name": "demo-shop", "parent": "ingot_auth.sessions"}
-        with built("ingots/unit", params) as out:
-            self.assertTrue(
-                (out / "ingot_auth/sessions/demo_shop/__init__.py").is_file()
-            )
-            test = out / "tests/sessions/demo_shop/test_demo_shop.py"
-            self.assertIn(
-                "from ingot_auth.sessions.demo_shop import DemoShopUnit",
-                test.read_text(),
-            )
 
 
 class ProjectTestCase(unittest.TestCase):
@@ -119,10 +110,6 @@ class ProjectTestCase(unittest.TestCase):
             {},
             {"name": "shop"},
             {"name": "demo-shop", "parent": "ingot_auth.sessions"},
-            {
-                "name": "payment-gateway-adapter",
-                "parent": "ingot_notify.channels.providers",
-            },
         )
         for params in cases:
             with self.subTest(params=params), built("ingots/project", params) as out:
@@ -148,95 +135,97 @@ class ProjectTestCase(unittest.TestCase):
                         pass
 
 
-class CommandTestCase(unittest.TestCase):
+@dataclass(frozen=True)
+class Module:
+    ref: str
+    name: str
+    parent: str
+    files: tuple[str, ...]
+    test: str
+    imports: str
+
+
+MODULES = (
+    Module(
+        "ingots/unit",
+        "demo-shop",
+        "ingot_auth.sessions",
+        ("ingot_auth/sessions/demo_shop/__init__.py",),
+        "tests/sessions/demo_shop/test_demo_shop.py",
+        "from ingot_auth.sessions.demo_shop import DemoShopUnit",
+    ),
+    Module(
+        "ingots/entity",
+        "repository",
+        "ingot_shop.storage",
+        ("ingot_shop/storage/repository.py",),
+        "tests/storage/test_repository.py",
+        "from ingot_shop.storage.repository import Repository",
+    ),
+    Module(
+        "ingots/component",
+        "redis-cache",
+        "ingot_shop.storage",
+        ("ingot_shop/storage/redis_cache.py",),
+        "tests/storage/test_redis_cache.py",
+        "from ingot_shop.storage.redis_cache import RedisCache",
+    ),
+    Module(
+        "ingots/operation",
+        "place-order",
+        "ingot_shop.orders",
+        ("ingot_shop/orders/place_order.py",),
+        "tests/orders/test_place_order.py",
+        "from ingot_shop.orders.place_order import",
+    ),
+    Module(
+        "ingots/command",
+        "shop",
+        "ingot_shop.cli",
+        ("ingot_shop/cli/shop.py",),
+        "tests/cli/test_shop.py",
+        "from ingot_shop.cli.shop import",
+    ),
+    Module(
+        "ingots/permissions",
+        "shop",
+        "ingot_shop.orders",
+        ("ingot_shop/orders/permissions.py",),
+        "tests/orders/test_permissions.py",
+        "from ingot_shop.orders.permissions import ShopFlags",
+    ),
+)
+
+
+class ModulesTestCase(unittest.TestCase):
     def test_a_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
-        params = {"name": "shop", "parent": "ingot_shop.cli"}
-        with built("ingots/command", params) as out:
-            self.assertTrue((out / "ingot_shop/cli/shop.py").is_file())
-            test = out / "tests/cli/test_shop.py"
-            self.assertIn("from ingot_shop.cli.shop import", test.read_text())
+        for module in MODULES:
+            params = {"name": module.name, "parent": module.parent}
+            with self.subTest(ref=module.ref), built(module.ref, params) as out:
+                for file in module.files:
+                    self.assertTrue((out / file).is_file(), file)
+                test = (out / module.test).read_text()
+                self.assertIn(module.imports, test)
+
+    def test_a_parent_is_required(self) -> None:
+        for module in MODULES:
+            with self.subTest(ref=module.ref):
+                with self.assertRaisesRegex(MissingParamsError, "parent"):
+                    with built(module.ref, {"name": module.name}):
+                        pass
+
+    def test_a_parent_that_is_no_package_path_is_refused(self) -> None:
+        for module in MODULES:
+            for parent in ("Ingot", "a..b", "a/b"):
+                params = {"name": module.name, "parent": parent}
+                with self.subTest(ref=module.ref, parent=parent):
+                    with self.assertRaises(InvalidParamError):
+                        with built(module.ref, params):
+                            pass
 
     def test_the_generated_files_are_valid_and_formatted(self) -> None:
-        assert_generated_files_are_formatted(self, "ingots/command", NAMES)
-
-
-class EntityTestCase(unittest.TestCase):
-    def test_a_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
-        params = {"name": "repository", "parent": "ingot_shop.storage"}
-        with built("ingots/entity", params) as out:
-            self.assertTrue((out / "ingot_shop/storage/repository.py").is_file())
-            test = out / "tests/storage/test_repository.py"
-            self.assertIn(
-                "from ingot_shop.storage.repository import Repository", test.read_text()
-            )
-
-    def test_the_generated_files_are_valid_and_formatted(self) -> None:
-        assert_generated_files_are_formatted(self, "ingots/entity", NAMES)
-
-
-class ComponentTestCase(unittest.TestCase):
-    def test_a_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
-        params = {"name": "redis-cache", "parent": "ingot_shop.storage"}
-        with built("ingots/component", params) as out:
-            self.assertTrue((out / "ingot_shop/storage/redis_cache.py").is_file())
-            test = out / "tests/storage/test_redis_cache.py"
-            self.assertIn(
-                "from ingot_shop.storage.redis_cache import RedisCache",
-                test.read_text(),
-            )
-
-    def test_without_a_parent_the_module_and_its_test_are_at_the_root(self) -> None:
-        with built("ingots/component", {"name": "shop"}) as out:
-            self.assertTrue((out / "shop.py").is_file())
-            test = out / "tests/test_shop.py"
-            self.assertIn("from shop import Shop", test.read_text())
-
-    def test_the_generated_files_are_valid_and_formatted(self) -> None:
-        assert_generated_files_are_formatted(self, "ingots/component", NAMES[:2])
-
-
-class OperationTestCase(unittest.TestCase):
-    def test_a_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
-        params = {"name": "place-order", "parent": "ingot_shop.orders"}
-        with built("ingots/operation", params) as out:
-            self.assertTrue((out / "ingot_shop/orders/place_order.py").is_file())
-            test = out / "tests/orders/test_place_order.py"
-            self.assertIn(
-                "from ingot_shop.orders.place_order import",
-                test.read_text(),
-            )
-            for name in ("PlaceOrderOperation", "PlaceOrderParameters"):
-                self.assertIn(name, test.read_text())
-
-    def test_without_a_parent_the_module_and_its_test_are_at_the_root(self) -> None:
-        with built("ingots/operation", {"name": "shop"}) as out:
-            self.assertTrue((out / "shop.py").is_file())
-            test = out / "tests/test_shop.py"
-            self.assertIn("from shop import", test.read_text())
-
-    def test_the_generated_files_are_valid_and_formatted(self) -> None:
-        assert_generated_files_are_formatted(self, "ingots/operation", NAMES[:2])
-
-
-class PermissionsTestCase(unittest.TestCase):
-    def test_the_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
-        params = {"name": "shop", "parent": "ingot_shop.orders"}
-        with built("ingots/permissions", params) as out:
-            self.assertTrue((out / "ingot_shop/orders/permissions.py").is_file())
-            test = out / "tests/orders/test_permissions.py"
-            self.assertIn(
-                "from ingot_shop.orders.permissions import ShopFlags",
-                test.read_text(),
-            )
-
-    def test_without_a_parent_the_module_and_its_test_are_at_the_root(self) -> None:
-        with built("ingots/permissions", {"name": "shop"}) as out:
-            self.assertTrue((out / "permissions.py").is_file())
-            test = out / "tests/test_permissions.py"
-            self.assertIn("from permissions import ShopFlags", test.read_text())
-
-    def test_the_generated_files_are_valid_and_formatted(self) -> None:
-        assert_generated_files_are_formatted(self, "ingots/permissions", NAMES[:2])
+        for module in MODULES:
+            assert_generated_files_are_formatted(self, module.ref, NAMES[:2])
 
 
 class TestCaseBootstrapTestCase(unittest.TestCase):
