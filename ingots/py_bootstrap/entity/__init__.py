@@ -11,6 +11,8 @@ Put it in a slot of the unit that owns it:
 
     @PYTHON_NAME@ = Slot(@CLASS_NAME@)
 
+A new package `@PARENT@` needs an `__init__.py` too.
+
 Each new folder of tests up to `tests/` needs an `__init__.py`, or
 `unittest discover` does not find the test.
 """

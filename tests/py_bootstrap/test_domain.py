@@ -1,3 +1,6 @@
+import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from dataclasses import dataclass
@@ -10,7 +13,7 @@ from py_bootstrap.errors import (
     InvalidParamError,
     MissingParamsError,
 )
-from py_bootstrap.plan import make_plan
+from py_bootstrap.plan import apply_plan, make_plan
 from py_bootstrap.testing import BootstrapContractMixin, built
 
 black = __import__("black") if find_spec("black") else None
@@ -48,7 +51,7 @@ class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
         "ingots/component": {"name": "demo-shop", "parent": "ingot_shop.orders"},
         "ingots/operation": {"name": "demo-shop", "parent": "ingot_shop.orders"},
         "ingots/permission-flags": {"name": "demo-shop", "parent": "ingot_shop.orders"},
-        "ingots/test_case": {
+        "ingots/test-case": {
             "name": "demo-shop",
             "project": "demo.project.DemoProject",
         },
@@ -171,7 +174,7 @@ class ProjectTestCase(unittest.TestCase):
                 pass
 
     def test_a_name_that_cannot_be_a_package_is_refused(self) -> None:
-        for name in ("for", "ingots", "class-x"[:5]):
+        for name in ("for", "ingots", "class"):
             with self.subTest(name=name):
                 with self.assertRaisesRegex(BootstrapError, "no name for a package"):
                     with built("ingots/project", {"name": name}):
@@ -280,7 +283,7 @@ class TestCaseBootstrapTestCase(unittest.TestCase):
             "parent": "ingot_shop.orders",
             "project": self.PROJECT,
         }
-        with built("ingots/test_case", params) as out:
+        with built("ingots/test-case", params) as out:
             test = out / "tests/orders/test_shop.py"
             self.assertIn(
                 "from ingot_shop.project import ShopProject", test.read_text()
@@ -289,23 +292,67 @@ class TestCaseBootstrapTestCase(unittest.TestCase):
 
     def test_without_a_parent_the_test_is_at_the_root_of_the_tests(self) -> None:
         params = {"name": "shop", "project": self.PROJECT}
-        with built("ingots/test_case", params) as out:
+        with built("ingots/test-case", params) as out:
             self.assertTrue((out / "tests/test_shop.py").is_file())
 
     def test_a_parent_of_one_part_is_the_root_of_the_tests(self) -> None:
         params = {"name": "shop", "parent": "x", "project": self.PROJECT}
-        with built("ingots/test_case", params) as out:
+        with built("ingots/test-case", params) as out:
             self.assertTrue((out / "tests/test_shop.py").is_file())
 
     def test_the_generated_files_are_valid_and_formatted(self) -> None:
         cases = tuple({**case, "project": self.PROJECT} for case in NAMES[:2])
-        assert_generated_files_are_formatted(self, "ingots/test_case", cases)
+        assert_generated_files_are_formatted(self, "ingots/test-case", cases)
 
     def test_a_project_that_is_a_module_is_refused(self) -> None:
         for project in ("ingot_shop.project", "ShopProject"):
             with self.subTest(project=project):
                 with self.assertRaises(BootstrapError):
                     with built(
-                        "ingots/test_case", {"name": "shop", "project": project}
+                        "ingots/test-case", {"name": "shop", "project": project}
                     ):
                         pass
+
+
+class GeneratedProjectTestCase(unittest.TestCase):
+    def test_the_tests_of_all_the_bootstraps_built_together_pass(self) -> None:
+        builds = (
+            ("ingots/unit", {"name": "ab", "parent": "x.y"}),
+            ("ingots/project", {"name": "app", "parent": "x"}),
+            ("ingots/entity", {"name": "ent", "parent": "x.y.z"}),
+            ("ingots/component", {"name": "comp", "parent": "x.y.z"}),
+            ("ingots/operation", {"name": "oper", "parent": "x.y.z"}),
+            ("ingots/permission-flags", {"name": "perm", "parent": "x.y.z"}),
+            ("ingots/command", {"name": "cmd", "parent": "x.y.z"}),
+            (
+                "ingots/test-case",
+                {"name": "case", "parent": "x.y.z", "project": "x.app.AppProject"},
+            ),
+        )
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            for ref, params in builds:
+                apply_plan(make_plan(load(ref), root, params))
+            # the folders the NEXT_STEPS of the bootstraps ask for
+            for folder in ("x", "x/y", "x/y/z", "tests", "tests/y", "tests/y/z"):
+                (root / folder / "__init__.py").touch()
+            done = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "unittest",
+                    "discover",
+                    "-s",
+                    "tests",
+                    "-t",
+                    ".",
+                ],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        ran = re.search(r"Ran (\d+) tests?", done.stderr)
+        self.assertIsNotNone(ran, done.stderr)
+        assert ran is not None
+        self.assertGreater(int(ran.group(1)), 0, done.stderr)

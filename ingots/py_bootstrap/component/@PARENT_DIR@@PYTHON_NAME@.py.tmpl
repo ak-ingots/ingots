@@ -18,10 +18,10 @@ class @CLASS_NAME@(Component):
     # 1 to 9, 1 is shut down first: a component others use takes a higher one.
     SHUTDOWN_ORDER = 5
 
-    @t.override
+    @@t.override
     async def _configure(self) -> None:
         """Creates what the component holds: called once, on the first await."""
 
-    @t.override
+    @@t.override
     async def _shut_down(self) -> None:
         """Releases what the component holds: called on the shutdown if configured."""

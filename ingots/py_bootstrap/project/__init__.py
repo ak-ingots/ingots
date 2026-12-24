@@ -20,6 +20,9 @@ NEXT_STEPS = """
 Add the units of the application to the project as slots, and run it:
 
     @RUN_COMMAND@
+
+Each new folder of tests up to `tests/` needs an `__init__.py`, or
+`unittest discover` does not find the test.
 """
 
 FLAT_PREFIX = "APP"

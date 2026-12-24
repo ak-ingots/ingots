@@ -19,7 +19,7 @@ class @CLASS_NAME@Project(Project):
 
 class @CLASS_NAME@CommandTestCase(unittest.TestCase):
     def test_the_command_runs(self) -> None:
-        argv = ["@HYPHEN_NAME@", "run"]
+        argv = ["--config", "IS_CONFIGURE_LOGGING=off", "@HYPHEN_NAME@", "run"]
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = CommandRunner(

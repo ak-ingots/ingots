@@ -17,18 +17,18 @@ class @CLASS_NAME@Parameters:
 
 class @CLASS_NAME@Operation(BaseOperation[@CLASS_NAME@Parameters, None]):
     """
-    What @TITLE@ does: the runner of the operations runs
-    a new instance of it for each run.
+    What @TITLE@ does:
+    the runner of the operations runs a new instance of it for each run.
     """
 
-    @t.override
+    @@t.override
     def _get_permissions(self) -> Permissions:
         # No permissions mean anyone may run it. To ask for a flag, narrow
         # ``parent`` to the unit that binds them and build it from its
         # ``permissions``, as :class:`BaseOperation` shows.
         return Permissions()
 
-    @t.override
+    @@t.override
     async def _run(
         self, parameters: @CLASS_NAME@Parameters, metadata: OperationMetadata
     ) -> None:
