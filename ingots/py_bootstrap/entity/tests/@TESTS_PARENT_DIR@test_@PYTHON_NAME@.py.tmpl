@@ -1,0 +1,23 @@
+from ingots.defaults import Project
+from ingots.puer import Slot, Unit
+from ingots.testing import ProjectFixture, ProjectTestCase
+
+@ENTITY_IMPORT@
+
+
+class @CLASS_NAME@Unit(Unit):
+    @PYTHON_NAME@ = Slot(@CLASS_NAME@)
+
+
+class @CLASS_NAME@Project(Project):
+    holder = Slot(@CLASS_NAME@Unit)
+
+
+class @CLASS_NAME@TestCase(ProjectTestCase):
+    project = ProjectFixture(@CLASS_NAME@Project)
+
+    async def test_the_entity_is_in_its_place(self) -> None:
+        entity = self.project.holder.@PYTHON_NAME@
+        self.assertIsInstance(entity, @CLASS_NAME@)
+        self.assertIs(entity.project, self.project)
+        self.assertEqual(entity.full_name, "holder.@PYTHON_NAME@")

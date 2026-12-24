@@ -1,4 +1,4 @@
 """The domain ``ingots`` of py-bootstrap: the parts of an application of
 ingots, ``ingots/<name>``."""
 
-__all__ = ("command", "project", "unit")
+__all__ = ("command", "entity", "project", "unit")
