@@ -6,7 +6,7 @@ __all__ = (
     "component",
     "entity",
     "operation",
-    "permissions",
+    "permission_flags",
     "project",
     "test_case",
     "unit",

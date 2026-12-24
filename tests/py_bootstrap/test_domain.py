@@ -43,7 +43,7 @@ class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
         "ingots/entity": {"name": "demo-shop", "parent": "ingot_shop.orders"},
         "ingots/component": {"name": "demo-shop", "parent": "ingot_shop.orders"},
         "ingots/operation": {"name": "demo-shop", "parent": "ingot_shop.orders"},
-        "ingots/permissions": {"name": "demo-shop", "parent": "ingot_shop.orders"},
+        "ingots/permission-flags": {"name": "demo-shop", "parent": "ingot_shop.orders"},
         "ingots/test_case": {
             "name": "demo-shop",
             "project": "demo.project.DemoProject",
@@ -187,7 +187,7 @@ MODULES = (
         "from ingot_shop.cli.shop import",
     ),
     Module(
-        "ingots/permissions",
+        "ingots/permission-flags",
         "shop",
         "ingot_shop.orders",
         ("ingot_shop/orders/permissions.py",),
