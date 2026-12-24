@@ -37,6 +37,7 @@ class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
         "ingots/command": {"name": "demo-shop"},
         "ingots/entity": {"name": "demo-shop"},
         "ingots/component": {"name": "demo-shop"},
+        "ingots/operation": {"name": "demo-shop"},
     }
 
 
@@ -187,3 +188,26 @@ class ComponentTestCase(unittest.TestCase):
 
     def test_the_generated_files_are_valid_and_formatted(self) -> None:
         assert_generated_files_are_formatted(self, "ingots/component", NAMES[:2])
+
+
+class OperationTestCase(unittest.TestCase):
+    def test_a_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
+        params = {"name": "place-order", "parent": "ingot_shop.orders"}
+        with built("ingots/operation", params) as out:
+            self.assertTrue((out / "ingot_shop/orders/place_order.py").is_file())
+            test = out / "tests/orders/test_place_order.py"
+            self.assertIn(
+                "from ingot_shop.orders.place_order import",
+                test.read_text(),
+            )
+            for name in ("PlaceOrderOperation", "PlaceOrderParameters"):
+                self.assertIn(name, test.read_text())
+
+    def test_without_a_parent_the_module_and_its_test_are_at_the_root(self) -> None:
+        with built("ingots/operation", {"name": "shop"}) as out:
+            self.assertTrue((out / "shop.py").is_file())
+            test = out / "tests/test_shop.py"
+            self.assertIn("from shop import", test.read_text())
+
+    def test_the_generated_files_are_valid_and_formatted(self) -> None:
+        assert_generated_files_are_formatted(self, "ingots/operation", NAMES[:2])
