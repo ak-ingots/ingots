@@ -1,0 +1,32 @@
+"""
+The command line of @TITLE@:
+the group ``@HYPHEN_NAME@``.
+"""
+
+__all__ = ("@CLASS_NAME@Command", "@CLASS_NAME@CommandsUnit")
+
+import typing as t
+
+from ingots.defaults.cli import BaseCommand, CommandsUnit
+from ingots.puer import Slot
+
+if t.TYPE_CHECKING:
+    from ingots.defaults import Project
+
+
+class @CLASS_NAME@Command(BaseCommand):
+    """Runs @TITLE@."""
+
+    cli_description = "Runs @TITLE@."
+    project: "Project"
+
+    @@t.override
+    async def _run(self) -> None:
+        print("@TITLE@")
+
+
+class @CLASS_NAME@CommandsUnit(CommandsUnit):
+    """``@HYPHEN_NAME@``: ``run``."""
+
+    cli_description = "The commands of @TITLE@."
+    run = Slot(@CLASS_NAME@Command)

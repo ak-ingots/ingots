@@ -12,6 +12,7 @@ class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
     PARAMS = {
         "ingots/unit": {"name": "demo-shop"},
         "ingots/project": {"name": "demo-shop"},
+        "ingots/command": {"name": "demo-shop"},
     }
 
 
@@ -115,3 +116,32 @@ class ProjectTestCase(unittest.TestCase):
                 with self.assertRaisesRegex(BootstrapError, "no name for a package"):
                     with built("ingots/project", {"name": name}):
                         pass
+
+
+class CommandTestCase(unittest.TestCase):
+    def test_a_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
+        params = {"name": "shop", "parent": "ingot_shop.cli"}
+        with built("ingots/command", params) as out:
+            self.assertTrue((out / "ingot_shop/cli/shop.py").is_file())
+            test = out / "tests/cli/test_shop.py"
+            self.assertIn("from ingot_shop.cli.shop import", test.read_text())
+
+    def test_the_generated_files_are_valid_and_formatted(self) -> None:
+        cases: tuple[dict[str, str], ...] = (
+            {"name": "shop"},
+            {"name": "demo-shop", "parent": "ingot_shop.cli"},
+            {
+                "name": "payment-gateway-adapter",
+                "parent": "ingot_notify.channels.providers",
+            },
+        )
+        for params in cases:
+            with self.subTest(params=params), built("ingots/command", params) as out:
+                for path in sorted(out.rglob("*.py")):
+                    text = path.read_text()
+                    compile(text, str(path), "exec")
+                    for number, line in enumerate(text.splitlines(), 1):
+                        self.assertLessEqual(len(line), 88, f"{path.name}:{number}")
+                    if black is not None:
+                        formatted = black.format_str(text, mode=black.Mode())
+                        self.assertEqual(text, formatted, path.name)
