@@ -36,6 +36,7 @@ class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
         "ingots/project": {"name": "demo-shop"},
         "ingots/command": {"name": "demo-shop"},
         "ingots/entity": {"name": "demo-shop"},
+        "ingots/component": {"name": "demo-shop"},
     }
 
 
@@ -165,3 +166,24 @@ class EntityTestCase(unittest.TestCase):
 
     def test_the_generated_files_are_valid_and_formatted(self) -> None:
         assert_generated_files_are_formatted(self, "ingots/entity", NAMES)
+
+
+class ComponentTestCase(unittest.TestCase):
+    def test_a_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
+        params = {"name": "redis-cache", "parent": "ingot_shop.storage"}
+        with built("ingots/component", params) as out:
+            self.assertTrue((out / "ingot_shop/storage/redis_cache.py").is_file())
+            test = out / "tests/storage/test_redis_cache.py"
+            self.assertIn(
+                "from ingot_shop.storage.redis_cache import RedisCache",
+                test.read_text(),
+            )
+
+    def test_without_a_parent_the_module_and_its_test_are_at_the_root(self) -> None:
+        with built("ingots/component", {"name": "shop"}) as out:
+            self.assertTrue((out / "shop.py").is_file())
+            test = out / "tests/test_shop.py"
+            self.assertIn("from shop import Shop", test.read_text())
+
+    def test_the_generated_files_are_valid_and_formatted(self) -> None:
+        assert_generated_files_are_formatted(self, "ingots/component", NAMES[:2])
