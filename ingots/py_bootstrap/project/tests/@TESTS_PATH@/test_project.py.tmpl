@@ -1,0 +1,21 @@
+import logging
+
+from ingots.testing import ProjectFixture, ProjectTestCase
+
+@PROJECT_IMPORT@
+
+
+class @CLASS_NAME@ProjectTestCase(ProjectTestCase):
+    project = ProjectFixture(
+        @CLASS_NAME@Project,
+        configs={"@LEVEL_CONFIG@": "debug"},
+    )
+
+    def test_the_configs_are_read(self) -> None:
+        configs = self.project.settings.configs
+        self.assertEqual(configs.@LEVEL_CONFIG@, logging.DEBUG)
+
+    def test_the_logger_has_its_level(self) -> None:
+        loggers = self.project.logging.build_loggers()
+        for name in @LOGGER_NAMES@:
+            self.assertEqual(loggers[name]["level"], logging.DEBUG)
