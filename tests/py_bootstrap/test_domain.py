@@ -7,12 +7,35 @@ from py_bootstrap.testing import BootstrapContractMixin, built
 black = __import__("black") if find_spec("black") else None
 
 
+def assert_generated_files_are_formatted(
+    case: unittest.TestCase, ref: str, cases: tuple[dict[str, str], ...]
+) -> None:
+    for params in cases:
+        with case.subTest(ref=ref, params=params), built(ref, params) as out:
+            for path in sorted(out.rglob("*.py")):
+                text = path.read_text()
+                compile(text, str(path), "exec")
+                for number, line in enumerate(text.splitlines(), 1):
+                    case.assertLessEqual(len(line), 88, f"{path.name}:{number}")
+                if black is not None:
+                    formatted = black.format_str(text, mode=black.Mode())
+                    case.assertEqual(text, formatted, path.name)
+
+
+NAMES: tuple[dict[str, str], ...] = (
+    {"name": "shop"},
+    {"name": "demo-shop", "parent": "ingot_shop.cli"},
+    {"name": "payment-gateway-adapter", "parent": "ingot_notify.channels.providers"},
+)
+
+
 class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
     DOMAIN = "ingots"
     PARAMS = {
         "ingots/unit": {"name": "demo-shop"},
         "ingots/project": {"name": "demo-shop"},
         "ingots/command": {"name": "demo-shop"},
+        "ingots/entity": {"name": "demo-shop"},
     }
 
 
@@ -127,21 +150,18 @@ class CommandTestCase(unittest.TestCase):
             self.assertIn("from ingot_shop.cli.shop import", test.read_text())
 
     def test_the_generated_files_are_valid_and_formatted(self) -> None:
-        cases: tuple[dict[str, str], ...] = (
-            {"name": "shop"},
-            {"name": "demo-shop", "parent": "ingot_shop.cli"},
-            {
-                "name": "payment-gateway-adapter",
-                "parent": "ingot_notify.channels.providers",
-            },
-        )
-        for params in cases:
-            with self.subTest(params=params), built("ingots/command", params) as out:
-                for path in sorted(out.rglob("*.py")):
-                    text = path.read_text()
-                    compile(text, str(path), "exec")
-                    for number, line in enumerate(text.splitlines(), 1):
-                        self.assertLessEqual(len(line), 88, f"{path.name}:{number}")
-                    if black is not None:
-                        formatted = black.format_str(text, mode=black.Mode())
-                        self.assertEqual(text, formatted, path.name)
+        assert_generated_files_are_formatted(self, "ingots/command", NAMES)
+
+
+class EntityTestCase(unittest.TestCase):
+    def test_a_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
+        params = {"name": "repository", "parent": "ingot_shop.storage"}
+        with built("ingots/entity", params) as out:
+            self.assertTrue((out / "ingot_shop/storage/repository.py").is_file())
+            test = out / "tests/storage/test_repository.py"
+            self.assertIn(
+                "from ingot_shop.storage.repository import Repository", test.read_text()
+            )
+
+    def test_the_generated_files_are_valid_and_formatted(self) -> None:
+        assert_generated_files_are_formatted(self, "ingots/entity", NAMES)
