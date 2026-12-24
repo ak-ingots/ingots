@@ -22,6 +22,7 @@ the settings and the logging. The API may still change between minor versions.
 - {doc}`defaults/index`: the standard units: the command line, the
   settings, the logging and the components.
 - {doc}`testing`: the project of a test case, a fixture.
+- {doc}`bootstraps`: the parts of an application, generated.
 - {doc}`perf`: the load of a project, its scenarios and points.
 - {doc}`reference/index`: the Python API.
 - {doc}`contributing`: the development workflow.
@@ -47,6 +48,7 @@ defaults/index
 
 testing
 perf
+bootstraps
 ```
 
 ```{toctree}
