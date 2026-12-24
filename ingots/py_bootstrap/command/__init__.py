@@ -18,6 +18,8 @@ of the project:
 
 The command is then run as `@HYPHEN_NAME@ run` under that group.
 
+A new package `@PARENT@` needs an `__init__.py` too.
+
 Each new folder of tests up to `tests/` needs an `__init__.py`, or
 `unittest discover` does not find the test.
 """

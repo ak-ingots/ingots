@@ -13,6 +13,9 @@ NEXT_STEPS = """
 Put the unit in a slot of the project, or of the unit owning this domain:
 
     @PYTHON_NAME@ = Slot(@CLASS_NAME@Unit)
+
+Each new folder of tests up to `tests/` needs an `__init__.py`, or
+`unittest discover` does not find the test.
 """
 
 
