@@ -1,7 +1,7 @@
 """A project: the settings, the logging and the project of an addon or an
 application, an entry point and a test."""
 
-__all__ = ("DESCRIPTION", "Params")
+__all__ = ("DESCRIPTION", "NEXT_STEPS", "Params")
 
 import keyword
 import re
@@ -15,6 +15,12 @@ DESCRIPTION = (
     "A project: its settings and logging units, the project, an entry "
     "point and a test; with no name, a flat application"
 )
+
+NEXT_STEPS = """
+Add the units of the application to the project as slots, and run it:
+
+    @RUN_COMMAND@
+"""
 
 FLAT_PREFIX = "APP"
 FLAT_UNITS = "extensions"

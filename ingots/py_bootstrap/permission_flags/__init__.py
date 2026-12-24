@@ -1,6 +1,6 @@
 """The permission flags of a unit, in the module ``permissions`` of its package."""
 
-__all__ = ("DESCRIPTION", "Params")
+__all__ = ("DESCRIPTION", "NEXT_STEPS", "Params")
 
 import typing as t
 
@@ -10,6 +10,16 @@ from ingots.py_bootstrap import DOTTED
 from ingots.py_bootstrap import Params as DomainParams
 
 DESCRIPTION = "The permission flags of a unit, in its package, and a test"
+
+NEXT_STEPS = """
+Bind the flags in the unit that owns the operations, one with
+`OperationsOwner` among its bases:
+
+    permissions = PermissionsSlot(@CLASS_NAME@Flags)
+
+Each new folder of tests up to `tests/` needs an `__init__.py`, or
+`unittest discover` does not find the test.
+"""
 
 
 class Params(DomainParams):
