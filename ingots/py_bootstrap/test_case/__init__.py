@@ -1,12 +1,17 @@
 """The test case of a project, in a module of the tests."""
 
-__all__ = ("DESCRIPTION", "Params")
+__all__ = ("DESCRIPTION", "NEXT_STEPS", "Params")
 
 from py_bootstrap.params import NameParams, Param, computed
 
 from ingots.py_bootstrap import DOTTED, OPTIONAL_DOTTED, mirrored
 
 DESCRIPTION = "The test case of a project, run on a project of the fixture"
+
+NEXT_STEPS = """
+Each new folder of tests up to `tests/` needs an `__init__.py`, or
+`unittest discover` does not find the tests.
+"""
 
 
 class Params(NameParams):

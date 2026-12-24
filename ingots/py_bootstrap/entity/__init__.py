@@ -1,7 +1,16 @@
 """An entity, what a project is made of, in a module."""
 
-__all__ = ("DESCRIPTION", "Params")
+__all__ = ("DESCRIPTION", "NEXT_STEPS", "Params")
 
 from ingots.py_bootstrap import Params
 
 DESCRIPTION = "An entity, the class of a role in a unit, and a test"
+
+NEXT_STEPS = """
+Put it in a slot of the unit that owns it:
+
+    @PYTHON_NAME@ = Slot(@CLASS_NAME@)
+
+Each new folder of tests up to `tests/` needs an `__init__.py`, or
+`unittest discover` does not find the test.
+"""

@@ -1,12 +1,16 @@
+import tempfile
 import unittest
 from dataclasses import dataclass
 from importlib.util import find_spec
+from pathlib import Path
 
+from py_bootstrap.discovery import load
 from py_bootstrap.errors import (
     BootstrapError,
     InvalidParamError,
     MissingParamsError,
 )
+from py_bootstrap.plan import make_plan
 from py_bootstrap.testing import BootstrapContractMixin, built
 
 black = __import__("black") if find_spec("black") else None
@@ -49,6 +53,45 @@ class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
             "project": "demo.project.DemoProject",
         },
     }
+
+
+# the class each NEXT_STEPS of the domain names, as the build defines it
+STEPS_CLASSES = {
+    "ingots/unit": "DemoShopUnit",
+    "ingots/command": "DemoShopCommandsUnit",
+    "ingots/entity": "DemoShop",
+    "ingots/component": "DemoShop",
+    "ingots/operation": "DemoShopOperation",
+    "ingots/permission-flags": "DemoShopFlags",
+}
+
+
+class NextStepsTestCase(unittest.TestCase):
+    def test_the_next_steps_of_each_bootstrap_are_told_filled_in(self) -> None:
+        for ref, params in DomainTestCase.PARAMS.items():
+            with self.subTest(ref=ref), tempfile.TemporaryDirectory() as name:
+                plan = make_plan(load(ref), Path(name), params)
+                self.assertTrue(plan.next_steps)
+                text = "\n".join(plan.next_steps)
+                self.assertNotIn("@", text)
+                if ref in STEPS_CLASSES:
+                    self.assertIn(STEPS_CLASSES[ref], text)
+
+    def test_the_class_the_steps_name_is_the_one_built(self) -> None:
+        for ref, class_name in STEPS_CLASSES.items():
+            with self.subTest(ref=ref), built(ref, DomainTestCase.PARAMS[ref]) as out:
+                sources = "".join(p.read_text() for p in out.rglob("*.py"))
+                self.assertIn(f"class {class_name}", sources)
+
+    def test_a_project_tells_how_to_run_it(self) -> None:
+        cases: tuple[tuple[dict[str, str], str], ...] = (
+            ({"name": "demo-shop", "parent": "x.y"}, "python -m x.y.demo_shop"),
+            ({}, "python ."),
+        )
+        for params, command in cases:
+            with self.subTest(params=params), tempfile.TemporaryDirectory() as name:
+                plan = make_plan(load("ingots/project"), Path(name), params)
+                self.assertIn(command, "\n".join(plan.next_steps))
 
 
 class ProjectTestCase(unittest.TestCase):
