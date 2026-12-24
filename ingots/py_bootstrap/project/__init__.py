@@ -1,0 +1,136 @@
+"""A project: the settings, the logging and the project of an addon or an
+application, an entry point and a test."""
+
+import keyword
+import re
+
+from py_bootstrap import params
+from py_bootstrap.errors import BootstrapError
+
+DESCRIPTION = (
+    "A project: its settings and logging units, the project, an entry "
+    "point and a test; with no name, a flat application"
+)
+
+FLAT_PREFIX = "APP"
+FLAT_UNITS = "extensions"
+# a package of this name would shadow what the project imports
+RESERVED = ("ingots",)
+
+
+class Params(params.Params):
+    name = params.Param(
+        "",
+        pattern=r"([a-z][a-z0-9]*([-_][a-z0-9]+)*)?",
+        cli_help="kebab or snake case; empty: a flat application, "
+        "its files straight into the destination",
+    )
+    parent = params.Param(
+        "",
+        pattern=r"([a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*)?",
+        cli_help="the package it goes into, dotted; empty is the root; " "needs a name",
+    )
+
+    @params.computed
+    def is_flat(self) -> str:
+        if not self.name:
+            if self.parent:
+                raise BootstrapError(
+                    "`parent` needs a `name`: a flat application has no package"
+                )
+            return "yes"
+        python_name = "_".join(re.split(r"[-_]", self.name))
+        if keyword.iskeyword(python_name) or python_name in RESERVED:
+            raise BootstrapError(f"`{python_name}` is no name for a package")
+        return ""
+
+    @params.computed
+    def class_name(self) -> str:
+        return "".join(word.title() for word in self._words.split())
+
+    @params.computed
+    def package_path(self) -> str:
+        return "." if self.is_flat else self._import_path.replace(".", "/")
+
+    @params.computed
+    def tests_path(self) -> str:
+        if self.is_flat:
+            return "."
+        _, _, rest = self._import_path.partition(".")
+        return rest.replace(".", "/") if rest else "."
+
+    @params.computed
+    def units_dir(self) -> str:
+        return FLAT_UNITS if self.is_flat else "."
+
+    @params.computed
+    def units_import(self) -> str:
+        return f"{FLAT_UNITS}." if self.is_flat else "."
+
+    @params.computed
+    def up_import(self) -> str:
+        return "" if self.is_flat else ".."
+
+    @params.computed
+    def root_import(self) -> str:
+        return "" if self.is_flat else "."
+
+    @params.computed
+    def project_import(self) -> str:
+        module = "project" if self.is_flat else self._import_path
+        line = f"from {module} import {self.class_name}Project"
+        if len(line) <= 88:
+            return line
+        return f"from {module} import (\n    {self.class_name}Project,\n)"
+
+    @params.computed
+    def run_command(self) -> str:
+        return "python ." if self.is_flat else f"python -m {self._import_path}"
+
+    @params.computed
+    def level_config(self) -> str:
+        package = f"{self._upper_name}_LOGGING_LEVEL"
+        return "LOGGING_APP_LEVEL" if self.is_flat else package
+
+    @params.computed
+    def logger_names(self) -> str:
+        package = f'("{self._import_path}",)'
+        return f'("{FLAT_UNITS}", "project")' if self.is_flat else package
+
+    @params.computed
+    def prefix_line(self) -> str:
+        if not self.is_flat:
+            return ""
+        return f'    env_configs_prefix = "{FLAT_PREFIX}"\n'
+
+    @params.computed
+    def init_doc(self) -> str:
+        if self.is_flat:
+            return "What the application extends: its settings and logging units."
+        return "The project of this package: its settings and logging units."
+
+    @params.computed
+    def init_exports(self) -> str:
+        if self.is_flat:
+            return ""
+        project = f"{self.class_name}Project"
+        return f'\n__all__ = ("{project}",)\n\nfrom .project import {project}\n'
+
+    @params.computed
+    def _words(self) -> str:
+        return " ".join(re.split(r"[-_]", self.name)) if self.name else "app"
+
+    @params.computed
+    def _python_name(self) -> str:
+        return self._words.replace(" ", "_")
+
+    @params.computed
+    def _upper_name(self) -> str:
+        return self._python_name.upper()
+
+    @params.computed
+    def _import_path(self) -> str:
+        if self.is_flat:
+            return FLAT_UNITS
+        parent = f"{self.parent}." if self.parent else ""
+        return f"{parent}{self._python_name}"

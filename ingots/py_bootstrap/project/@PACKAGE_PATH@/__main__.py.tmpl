@@ -1,0 +1,21 @@
+"""
+Runs the project on its own::
+
+    @RUN_COMMAND@
+"""
+
+import sys
+
+from ingots.defaults.cli import CommandRunner
+from ingots.defaults.logging import configure_startup_logging
+
+from @ROOT_IMPORT@project import @CLASS_NAME@Project
+
+
+def main() -> None:
+    configure_startup_logging()
+    sys.exit(CommandRunner(@CLASS_NAME@Project).run())
+
+
+if __name__ == "__main__":
+    main()

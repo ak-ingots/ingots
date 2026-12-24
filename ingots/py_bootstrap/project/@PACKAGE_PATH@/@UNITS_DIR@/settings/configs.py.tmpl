@@ -1,0 +1,13 @@
+"""The configs of the project."""
+
+__all__ = ("@CLASS_NAME@Configs",)
+
+import logging
+
+from ingots.defaults.settings.configs import Configs, LogLevelConfig
+
+
+class @CLASS_NAME@Configs(Configs):
+    """The configs of the defaults and of the project."""
+
+    @LEVEL_CONFIG@ = LogLevelConfig(logging.INFO)
