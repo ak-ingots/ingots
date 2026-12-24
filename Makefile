@@ -8,6 +8,10 @@ DOC_OUT := docs/build
 
 PYTHONS ?= 3.14 3.15
 
+# What the tests of the bootstraps import, beside the wheel: the same range as
+# the dev group of pyproject.toml.
+TEST_DEPS ?= ak-py-bootstrap>=0.12.0,<0.13
+
 AGAINST ?= origin/main
 
 # Where `doc-serve` listens. The default is every interface, so the docs built
@@ -56,7 +60,7 @@ installed-test:
 		tmp=$$(mktemp -d); \
 		trap 'rm -rf "$$tmp"' EXIT; \
 		uv venv --quiet --python $$py "$$tmp/venv"; \
-		uv pip install --quiet --python "$$tmp/venv/bin/python" "$(WHEEL)"; \
+		uv pip install --quiet --python "$$tmp/venv/bin/python" "$(WHEEL)" "$(TEST_DEPS)"; \
 		cp -r tests examples "$$tmp/"; \
 		(cd "$$tmp" && INGOTS_WHEEL_TEST=1 venv/bin/python -m unittest discover -s tests -t .); \
 		rm -rf "$$tmp"; \

@@ -1,0 +1,16 @@
+from ingots.defaults import Project
+from ingots.puer import Slot
+from ingots.testing import ProjectFixture, ProjectTestCase
+
+from @IMPORT_PATH@ import @CLASS_NAME@Unit
+
+
+class @CLASS_NAME@Project(Project):
+    @PYTHON_NAME@ = Slot(@CLASS_NAME@Unit)
+
+
+class @CLASS_NAME@UnitTestCase(ProjectTestCase):
+    project = ProjectFixture(@CLASS_NAME@Project)
+
+    async def test_the_unit_is_in_its_project(self) -> None:
+        self.assertIsInstance(self.project.@PYTHON_NAME@, @CLASS_NAME@Unit)
