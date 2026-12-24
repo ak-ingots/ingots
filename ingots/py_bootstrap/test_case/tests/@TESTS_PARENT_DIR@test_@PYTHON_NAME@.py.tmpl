@@ -1,0 +1,16 @@
+from ingots.testing import ProjectFixture, ProjectTestCase
+
+from @PROJECT_MODULE@ import @PROJECT_CLASS@
+
+
+class @CLASS_NAME@TestCase(ProjectTestCase):
+    """
+    The cases of the project go here; what a test needs of it, its
+    ``configs=``, goes to the fixture.
+    """
+
+    project = ProjectFixture(@PROJECT_CLASS@)
+
+    async def test_the_project_is_configured(self) -> None:
+        # the fixture turns it off, so it is off once the project is configured
+        self.assertFalse(self.project.settings.configs.IS_CONFIGURE_LOGGING)
