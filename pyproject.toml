@@ -43,6 +43,9 @@ changelog = "https://github.com/ak-ingots/ingots/blob/main/CHANGELOG.md"
 documentation = "https://ingots.readthedocs.io/"
 ecosystem = "https://github.com/ak-ingots/ingots-libs"
 
+[project.entry-points.py_bootstrap]
+ingots = "ingots.py_bootstrap"
+
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14"]
 build-backend = "uv_build"
@@ -58,6 +61,7 @@ environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 
 [dependency-groups]
 dev = [
+    "ak-py-bootstrap>=0.12.0,<0.13",
     "black",
     "coverage",
     "flake8",
@@ -108,6 +112,11 @@ enable_error_code = ["deprecated", "explicit-override"]
 # as its scenarios import it, not of the package tests; typed through them
 mypy_path = "tests/perf/stand"
 exclude = ["^tests/perf/stand/project\\.py$"]
+
+# ak-py-bootstrap ships no py.typed
+[[tool.mypy.overrides]]
+module = "py_bootstrap.*"
+follow_untyped_imports = true
 
 [tool.towncrier]
 name = "Ingots"

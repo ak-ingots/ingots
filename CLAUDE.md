@@ -26,6 +26,9 @@ in `docs/defaults/`; `docs/contributing.md` is for contributors.
 - `testing/`: the project of a test case as a fixture, a project of
   scenarios run by its command `testing run`.
 - `perf/`: the load of a project, a scenario its project.
+- `py_bootstrap/`: the domain `ingots` of py-bootstrap, the parts of an
+  application (`bootstrap build ingots/<name>`); each is tested by
+  `tests/py_bootstrap/`.
 - `examples/demo`: an application of the defaults alone, run by
   `python manage.py`, tested by `tests/examples`.
 
