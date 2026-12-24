@@ -63,8 +63,8 @@ class ProjectTestCase(unittest.TestCase):
                 (package / "project.py").read_text(),
             )
             self.assertIn(
-                "from ..project import DemoShopProject",
-                (package / "logging/__init__.py").read_text(),
+                "from .project import DemoShopProject",
+                (package / "logging.py").read_text(),
             )
 
     def test_without_a_name_the_application_is_flat(self) -> None:
@@ -72,7 +72,7 @@ class ProjectTestCase(unittest.TestCase):
             for name in (
                 "project.py",
                 "__main__.py",
-                "extensions/settings/configs.py",
+                "extensions/settings.py",
             ):
                 self.assertTrue((out / name).is_file(), name)
             self.assertFalse((out / "__init__.py").exists())

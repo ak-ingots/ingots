@@ -69,7 +69,7 @@ class Params(params.Params):
 
     @params.computed
     def up_import(self) -> str:
-        return "" if self.is_flat else ".."
+        return "" if self.is_flat else "."
 
     @params.computed
     def root_import(self) -> str:
