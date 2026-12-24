@@ -1,0 +1,26 @@
+from ingots.defaults import Project
+from ingots.puer import Slot, Unit
+from ingots.testing import ProjectFixture, ProjectTestCase
+
+from @IMPORT_PATH@ import @CLASS_NAME@
+
+
+class @CLASS_NAME@Unit(Unit):
+    @PYTHON_NAME@ = Slot(@CLASS_NAME@)
+
+
+class @CLASS_NAME@Project(Project):
+    holder = Slot(@CLASS_NAME@Unit)
+
+
+class @CLASS_NAME@TestCase(ProjectTestCase):
+    project = ProjectFixture(@CLASS_NAME@Project)
+
+    async def test_the_component_is_in_its_place(self) -> None:
+        component = await self.project.holder.@PYTHON_NAME@
+        self.assertIsInstance(component, @CLASS_NAME@)
+        self.assertIs(component.project, self.project)
+
+    async def test_a_second_await_gives_the_same_component(self) -> None:
+        first = await self.project.holder.@PYTHON_NAME@
+        self.assertIs(await self.project.holder.@PYTHON_NAME@, first)

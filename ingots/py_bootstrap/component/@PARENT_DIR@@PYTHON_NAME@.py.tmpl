@@ -1,0 +1,27 @@
+"""
+The component of @TITLE@.
+"""
+
+__all__ = ("@CLASS_NAME@",)
+
+import typing as t
+
+from ingots.puer import Component
+
+
+class @CLASS_NAME@(Component):
+    """
+    What @TITLE@ holds for the project:
+    configured once, when it is awaited, and shut down with the project.
+    """
+
+    # 1 to 9, 1 is shut down first: a component others use takes a higher one.
+    SHUTDOWN_ORDER = 5
+
+    @t.override
+    async def _configure(self) -> None:
+        """Creates what the component holds: called once, on the first await."""
+
+    @t.override
+    async def _shut_down(self) -> None:
+        """Releases what the component holds: called on the shutdown if configured."""
