@@ -1,0 +1,19 @@
+"""
+The permission flags of @TITLE@.
+"""
+
+__all__ = ("@CLASS_NAME@Flags",)
+
+from ingots.defaults.operations import PermissionFlags
+
+
+class @CLASS_NAME@Flags(PermissionFlags):
+    """
+    The flags of @TITLE@, the domain of its unit. Bind them in the unit
+    owning its operations::
+
+        permissions = PermissionsSlot(@CLASS_NAME@Flags)
+    """
+
+    # A flag keeps its bit, stored and sent in masks: a removed one is not reused.
+    USE = 1 << 0

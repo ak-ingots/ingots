@@ -38,6 +38,7 @@ class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
         "ingots/entity": {"name": "demo-shop"},
         "ingots/component": {"name": "demo-shop"},
         "ingots/operation": {"name": "demo-shop"},
+        "ingots/permissions": {"name": "demo-shop"},
     }
 
 
@@ -211,3 +212,24 @@ class OperationTestCase(unittest.TestCase):
 
     def test_the_generated_files_are_valid_and_formatted(self) -> None:
         assert_generated_files_are_formatted(self, "ingots/operation", NAMES[:2])
+
+
+class PermissionsTestCase(unittest.TestCase):
+    def test_the_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
+        params = {"name": "shop", "parent": "ingot_shop.orders"}
+        with built("ingots/permissions", params) as out:
+            self.assertTrue((out / "ingot_shop/orders/permissions.py").is_file())
+            test = out / "tests/orders/test_permissions.py"
+            self.assertIn(
+                "from ingot_shop.orders.permissions import ShopFlags",
+                test.read_text(),
+            )
+
+    def test_without_a_parent_the_module_and_its_test_are_at_the_root(self) -> None:
+        with built("ingots/permissions", {"name": "shop"}) as out:
+            self.assertTrue((out / "permissions.py").is_file())
+            test = out / "tests/test_permissions.py"
+            self.assertIn("from permissions import ShopFlags", test.read_text())
+
+    def test_the_generated_files_are_valid_and_formatted(self) -> None:
+        assert_generated_files_are_formatted(self, "ingots/permissions", NAMES[:2])

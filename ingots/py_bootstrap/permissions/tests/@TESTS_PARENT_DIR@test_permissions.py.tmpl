@@ -1,0 +1,22 @@
+from ingots.defaults import Project
+from ingots.defaults.operations import OperationsOwner, PermissionsSlot
+from ingots.puer import Slot, Unit
+from ingots.testing import ProjectFixture, ProjectTestCase
+
+from @IMPORT_PATH@ import @CLASS_NAME@Flags
+
+
+class @CLASS_NAME@Unit(OperationsOwner, Unit):
+    permissions = PermissionsSlot(@CLASS_NAME@Flags)
+
+
+class @CLASS_NAME@Project(Project):
+    holder = Slot(@CLASS_NAME@Unit)
+
+
+class @CLASS_NAME@FlagsTestCase(ProjectTestCase):
+    project = ProjectFixture(@CLASS_NAME@Project)
+
+    async def test_the_unit_binds_the_flags_in_its_domain(self) -> None:
+        permissions = self.project.holder.permissions
+        self.assertEqual(dict(permissions(permissions.flags.USE)), {"holder": 1})
