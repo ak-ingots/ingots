@@ -5,6 +5,35 @@ are the previous implementation.
 
 <!-- towncrier release notes start -->
 
+## [0.40.0] - 2026-12-24
+### Added
+- A page of the documentation on the bootstraps of the domain `ingots`: what
+  each writes, its parameters and what is left to the author.
+- Added the bootstrap `ingots/command`: a command of the command line with
+  its group, in a module, and a test that runs it.
+- Added the bootstrap `ingots/component`: a component in a module and a test
+  of its place in a unit and its awaiting.
+- Added the bootstrap `ingots/entity`: an entity in a module and a test of
+  its place in a unit.
+- Added the bootstrap `ingots/operation`: an operation with its parameters in a
+  module and a test running it through the runner of the operations.
+- Added the bootstrap `ingots/permission-flags`: the permission flags of a unit in
+  its package and a test of their binding.
+- Added the bootstrap `ingots/project`: the settings and logging units of
+  a project, the project, an entry point and a test, as a package or,
+  with no name, as a flat application.
+- Added the bootstrap `ingots/test-case`: the test case of a project, run on a
+  project of the fixture.
+- Added the domain `ingots` of py-bootstrap with the bootstrap `ingots/unit`:
+  the package of a unit and its test, into the package `parent`.
+- The bootstraps tell after a build what is left to the author: the slot, the
+  factory, the flags to bind, the folders of tests that need an `__init__.py`.
+
+### Changed
+- The bootstraps `unit`, `entity`, `component`, `operation`, `command` and
+  `permission-flags` require `--parent`. A long import line in a generated test is
+  no longer wrapped; run black on the result.
+
 ## [0.39.0] - 2026-12-04
 ### Added
 - Added `PERF_MIN_CHANGE`, 3 by default: `perf analyze` marks a change `*` only when the rounds of the roles do not overlap and it is that many percent at least, so that the noise of a quiet host is not told a change.
