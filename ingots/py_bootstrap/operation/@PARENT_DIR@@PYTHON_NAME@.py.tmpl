@@ -1,0 +1,35 @@
+"""
+The operation of @TITLE@.
+"""
+
+__all__ = ("@CLASS_NAME@Operation", "@CLASS_NAME@Parameters")
+
+import typing as t
+from dataclasses import dataclass
+
+from ingots.defaults.operations import BaseOperation, OperationMetadata, Permissions
+
+
+@dataclass(frozen=True)
+class @CLASS_NAME@Parameters:
+    """What a caller gives to run @TITLE@."""
+
+
+class @CLASS_NAME@Operation(BaseOperation[@CLASS_NAME@Parameters, None]):
+    """
+    What @TITLE@ does: the runner of the operations runs
+    a new instance of it for each run.
+    """
+
+    @t.override
+    def _get_permissions(self) -> Permissions:
+        # No permissions mean anyone may run it. To ask for a flag, narrow
+        # ``parent`` to the unit that binds them and build it from its
+        # ``permissions``, as :class:`BaseOperation` shows.
+        return Permissions()
+
+    @t.override
+    async def _run(
+        self, parameters: @CLASS_NAME@Parameters, metadata: OperationMetadata
+    ) -> None:
+        """Called once a run, after the permissions of the caller are checked."""

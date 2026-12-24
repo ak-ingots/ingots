@@ -1,0 +1,33 @@
+from ingots.defaults import Project
+from ingots.defaults.operations import Caller
+from ingots.puer import Factory, Slot, Unit
+from ingots.testing import ProjectFixture, ProjectTestCase
+
+from @IMPORT_PATH@ import @CLASS_NAME@Operation, @CLASS_NAME@Parameters
+
+
+class @CLASS_NAME@Unit(Unit):
+    @PYTHON_NAME@ = Factory(@CLASS_NAME@Operation)
+
+
+class @CLASS_NAME@Project(Project):
+    holder = Slot(@CLASS_NAME@Unit)
+
+
+class @CLASS_NAME@TestCase(ProjectTestCase):
+    project = ProjectFixture(@CLASS_NAME@Project)
+
+    async def assert_runs_by(self, caller: Caller) -> None:
+        operations = self.project.operations
+        metadata = operations.create_metadata(caller=caller, run_uid="run")
+        await operations.run(
+            self.project.holder.@PYTHON_NAME@,
+            @CLASS_NAME@Parameters(),
+            metadata,
+        )
+
+    async def test_the_root_runs_the_operation(self) -> None:
+        await self.assert_runs_by(Caller(uid="root", is_root=True))
+
+    async def test_anyone_runs_it_with_no_permissions(self) -> None:
+        await self.assert_runs_by(Caller(uid="anyone"))
