@@ -61,7 +61,7 @@ environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 
 [dependency-groups]
 dev = [
-    "ak-py-bootstrap>=0.13.0,<0.14",
+    "ak-py-bootstrap>=0.14.0,<0.15",
     "black",
     "coverage",
     "flake8",
