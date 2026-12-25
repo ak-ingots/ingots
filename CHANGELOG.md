@@ -5,6 +5,10 @@ are the previous implementation.
 
 <!-- towncrier release notes start -->
 
+## [0.41.0] - 2026-12-25
+### Changed
+- The `ingots/project` bootstrap puts the env prefix of a flat application on its own line, `@ENV_CONFIGS_PREFIX@` (a comment in a package); it replaces `@PREFIX_LINE@`, which had its newline inside.
+
 ## [0.40.0] - 2026-12-24
 ### Added
 - A page of the documentation on the bootstraps of the domain `ingots`: what
