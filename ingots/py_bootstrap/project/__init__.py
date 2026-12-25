@@ -107,10 +107,10 @@ class Params(params.Params):
         return f'("{FLAT_UNITS}", "project")' if self.is_flat else package
 
     @params.computed
-    def prefix_line(self) -> str:
+    def env_configs_prefix(self) -> str:
         if not self.is_flat:
-            return ""
-        return f'    env_configs_prefix = "{FLAT_PREFIX}"\n'
+            return "# env_configs_prefix is inherited from the project it extends"
+        return f'env_configs_prefix = "{FLAT_PREFIX}"'
 
     @params.computed
     def init_doc(self) -> str:

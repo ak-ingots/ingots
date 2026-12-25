@@ -14,11 +14,11 @@ supported-markers = [
 
 [[package]]
 name = "ak-py-bootstrap"
-version = "0.13.0"
+version = "0.14.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/48/25/4fa35a59412bb1ad77383d4310fd4523ab4abcdfc74ed91d64fd4ec00172/ak_py_bootstrap-0.13.0.tar.gz", hash = "sha256:8b94e432be76474127d273c10d97a4d3186e0dc481a225cc4034772abd905cdd", size = 44947, upload-time = "2026-12-24T20:24:02.89Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/15/b7/824fc60e62354af9960ded362fbf431378ae86df546a90639bae591a29a5/ak_py_bootstrap-0.14.0.tar.gz", hash = "sha256:050e7ac4c56aa0ffd6e1fb9b22f3580b8502e2d9774f82e4a2bd57b3420f50df", size = 46006, upload-time = "2026-12-25T11:29:35.776Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bf/33/03397cfe29fa7c823fdd640a81f6de5407bc19ea42e4456e9e23df2aad04/ak_py_bootstrap-0.13.0-py3-none-any.whl", hash = "sha256:28b6b71dacaa1af88d5df038bd6e8d49ce7c54412828e3531f58f0a7105656d6", size = 55555, upload-time = "2026-12-24T20:24:01.544Z" },
+    { url = "https://files.pythonhosted.org/packages/e2/2c/478d0c9548e98a54bcca3cc8b89e76478e357413de9063ff3c4f51a885b0/ak_py_bootstrap-0.14.0-py3-none-any.whl", hash = "sha256:d7c180f84c0d7dde9eb4298dcb0325552a82d19c5f440037c1d85a4102c10fd0", size = 56596, upload-time = "2026-12-25T11:29:34.632Z" },
 ]
 
 [[package]]
@@ -361,7 +361,7 @@ doc = [
 [package.metadata.requires-dev]
 changelog = [{ name = "towncrier" }]
 dev = [
-    { name = "ak-py-bootstrap", specifier = ">=0.13.0,<0.14" },
+    { name = "ak-py-bootstrap", specifier = ">=0.14.0,<0.15" },
     { name = "black" },
     { name = "coverage" },
     { name = "flake8" },

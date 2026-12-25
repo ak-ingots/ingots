@@ -16,5 +16,6 @@ class @CLASS_NAME@Project(Project):
     :class:`@CLASS_NAME@LoggingUnit`.
     """
 
-@PREFIX_LINE@    settings = Slot(@CLASS_NAME@SettingsUnit)
+    @ENV_CONFIGS_PREFIX@
+    settings = Slot(@CLASS_NAME@SettingsUnit)
     logging = Slot(@CLASS_NAME@LoggingUnit)
