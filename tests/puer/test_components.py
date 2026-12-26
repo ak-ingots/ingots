@@ -81,6 +81,25 @@ async def wait_for(component: Component) -> None:
     await component
 
 
+class Loop(Component):
+    """Configures with the next of three, the last with the first."""
+
+    project: "LoopProject"
+
+    @t.override
+    async def _configure(self) -> None:
+        project = self.project
+        await asyncio.sleep(0)  # so that all three are configuring at once
+        following = {"first": project.second, "second": project.third}
+        await following.get(self.name, project.first)
+
+
+class LoopProject(Project):
+    first = Slot(Loop)
+    second = Slot(Loop)
+    third = Slot(Loop)
+
+
 class ConfigureTestCase(unittest.IsolatedAsyncioTestCase):
     @t.override
     def setUp(self) -> None:
@@ -127,25 +146,238 @@ class ConfigureTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(EVENTS, ["configure storage.store"])
 
     async def test_components_waiting_for_each_other_fail_naming_the_loop(self) -> None:
-        class Loop(Component):
-            project: "LoopProject"
+        project = LoopProject()
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "^the components wait for each other: first → second → third → first$",
+        ):
+            async with asyncio.timeout(5):
+                await project.first
+
+    async def test_a_loop_awaited_from_every_side_at_once_fails(self) -> None:
+        project = LoopProject()
+        async with asyncio.timeout(5):
+            outcomes = await asyncio.gather(
+                wait_for(project.first),
+                wait_for(project.second),
+                wait_for(project.third),
+                return_exceptions=True,
+            )
+        for outcome in outcomes:
+            self.assertIsInstance(outcome, RuntimeError)
+            self.assertIn("the components wait for each other: ", str(outcome))
+
+    async def test_a_loop_through_another_project_fails(self) -> None:
+        class Remote(Component):
+            other: Component
+
+            @t.override
+            async def _configure(self) -> None:
+                await asyncio.sleep(0)
+                await self.other
+
+        class RemoteProject(Project):
+            remote = Slot(Remote)
+
+        projects = RemoteProject(), RemoteProject()
+        here, there = (project.remote for project in projects)
+        here.other, there.other = there, here
+        with self.assertRaisesRegex(RuntimeError, "wait for each other"):
+            async with asyncio.timeout(5):
+                await asyncio.gather(wait_for(here), wait_for(there))
+
+    async def test_a_loop_through_one_of_several_waits_fails(self) -> None:
+        class Client(Component):
+            project: "ClientProject"
 
             @t.override
             async def _configure(self) -> None:
                 project = self.project
-                await (project.second if self is project.first else project.first)
+                await asyncio.gather(
+                    wait_for(project.storage.store),
+                    wait_for(project.back),
+                    wait_for(project.storage.cache),
+                )
 
-        class LoopProject(Project):
-            first = Slot(Loop)
-            second = Slot(Loop)
+        class Back(Component):
+            project: "ClientProject"
 
-        project = LoopProject()
-        with self.assertRaisesRegex(
-            RuntimeError,
-            "^the components wait for each other: first → second → first$",
-        ):
+            @t.override
+            async def _configure(self) -> None:
+                await asyncio.sleep(0)
+                await self.project.client
+
+        class ClientProject(ShopProject):
+            client = Slot(Client)
+            back = Slot(Back)
+
+        project = ClientProject()
+        with self.assertRaisesRegex(RuntimeError, ": client → back → client$"):
             async with asyncio.timeout(5):
-                await project.first
+                await project.client
+
+    async def test_the_components_configure_in_eager_tasks(self) -> None:
+        asyncio.get_running_loop().set_task_factory(asyncio.eager_task_factory)
+        project = ShopProject()
+        await project.server
+        self.assertEqual(EVENTS, ["configure storage.store", "configure server"])
+
+    async def test_components_sharing_another_are_no_loop(self) -> None:
+        class Client(Component):
+            project: "DiamondProject"
+
+            @t.override
+            async def _configure(self) -> None:
+                await asyncio.gather(
+                    wait_for(self.project.storage.store),
+                    wait_for(self.project.storage.cache),
+                )
+
+        class Front(Component):
+            project: "DiamondProject"
+
+            @t.override
+            async def _configure(self) -> None:
+                await asyncio.gather(
+                    wait_for(self.project.left), wait_for(self.project.right)
+                )
+
+        class DiamondProject(ShopProject):
+            left = Slot(Client)
+            right = Slot(Client)
+            front = Slot(Front)
+
+        project = DiamondProject()
+        async with asyncio.timeout(5):
+            await project.front
+        self.assertCountEqual(
+            EVENTS, ["configure storage.store", "configure storage.cache"]
+        )
+
+    async def test_a_background_task_awaits_the_component_that_started_it(self) -> None:
+        class Refreshing(Component):
+            @t.override
+            async def _configure(self) -> None:
+                self.started = asyncio.Event()
+                self.task = asyncio.create_task(self._refresh())
+
+            async def _refresh(self) -> None:
+                await self.started.wait()
+                EVENTS.append(f"refresh {(await self).name}")
+
+        class RefreshingProject(Project):
+            cache = Slot(Refreshing)
+
+        project = RefreshingProject()
+        cache = await project.cache
+        cache.started.set()
+        await cache.task
+        self.assertEqual(EVENTS, ["refresh cache"])
+
+    async def test_a_background_task_left_behind_closes_no_loop(self) -> None:
+        class Feed(Component):
+            """Configured at once; its task waits for the reader, which waits for it."""
+
+            project: "FeedProject"
+
+            @t.override
+            async def _configure(self) -> None:
+                self.task = asyncio.create_task(wait_for(self.project.reader))
+
+        class Reader(Component):
+            project: "FeedProject"
+
+            @t.override
+            async def _configure(self) -> None:
+                await asyncio.sleep(0)
+                await self.project.feed
+
+        class FeedProject(Project):
+            feed = Slot(Feed)
+            reader = Slot(Reader)
+
+        project = FeedProject()
+        async with asyncio.timeout(5):
+            await project.reader
+            await project.feed.task
+        self.assertTrue(is_configured(project.reader))
+
+    async def test_a_component_just_configured_closes_no_loop(self) -> None:
+        # the last awaits the middle in the very turn the feed is configured,
+        # before the middle, waiting for the feed, wakes up
+        go = asyncio.Event()
+
+        class Feed(Component):
+            project: "TurnProject"
+
+            @t.override
+            async def _configure(self) -> None:
+                self.task = asyncio.create_task(wait_for(self.project.last))
+                await go.wait()
+
+        class Middle(Component):
+            project: "TurnProject"
+
+            @t.override
+            async def _configure(self) -> None:
+                await self.project.feed
+
+        class Last(Component):
+            project: "TurnProject"
+
+            @t.override
+            async def _configure(self) -> None:
+                await go.wait()
+                await self.project.middle
+
+        class TurnProject(Project):
+            feed = Slot(Feed)
+            middle = Slot(Middle)
+            last = Slot(Last)
+
+        project = TurnProject()
+        async with asyncio.timeout(5):
+            middle = asyncio.create_task(wait_for(project.middle))
+            for _ in range(10):  # the feed and the last wait for the event
+                await asyncio.sleep(0)
+            go.set()
+            await middle
+            await project.feed.task
+        self.assertTrue(is_configured(project.last))
+
+    async def test_a_wait_given_up_closes_no_loop(self) -> None:
+        go = asyncio.Event()
+
+        class Impatient(Component):
+            project: "ImpatientProject"
+
+            @t.override
+            async def _configure(self) -> None:
+                try:
+                    async with asyncio.timeout(0):
+                        await self.project.slow
+                except TimeoutError:
+                    go.set()
+                await self.project.storage.store
+
+        class Slow(Component):
+            project: "ImpatientProject"
+
+            @t.override
+            async def _configure(self) -> None:
+                EVENTS.append("configure slow")
+                await go.wait()
+                await self.project.impatient
+
+        class ImpatientProject(ShopProject):
+            impatient = Slot(Impatient)
+            slow = Slot(Slow)
+
+        project = ImpatientProject()
+        async with asyncio.timeout(5):
+            await project.impatient
+            await project.slow
+        self.assertEqual(EVENTS, ["configure slow", "configure storage.store"])
 
     async def test_components_comparing_equal_are_two(self) -> None:
         class Equal(Component):
