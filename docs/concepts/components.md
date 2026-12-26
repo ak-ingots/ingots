@@ -51,7 +51,12 @@ await redis.get("key")
 - A component configures with others by awaiting them in `_configure()`.
   Components waiting for each other fail at once with a `RuntimeError`
   naming the loop by the paths of the components (`storage.cache →
-  storage.redis → storage.cache`) instead of hanging.
+  storage.redis → storage.cache`) instead of hanging. To break a loop,
+  let one of them await the other on first use, not in `_configure()`.
+- A task started in `_configure()` waits for others on behalf of its
+  component until this one is configured: start one that awaits a component
+  waiting for this one, and it is told as a loop. Awaiting the task itself
+  from another component is not seen, and may hang.
 - How a component lives between the two hooks (a client reconnecting, a
   server draining before it closes) is its own business, not the
   framework's.
