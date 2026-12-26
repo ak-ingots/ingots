@@ -117,7 +117,8 @@ class FileLoaderTestCase(TestCase):
             ("app.yaml", "HTTP_PORT: 1", "no format for '.yaml'"),
             ("broken.json", "{", "Expecting property name"),
             ("list.json", "[]", "not a JSON object but list"),
-            ("broken.ini", "[db", "contains parsing errors"),
+            ("broken.ini", "[db", "not an option nor a section: line 1"),
+            ("twice.ini", "A = 1\nA = 2", "option 'A' in section"),
             ("gone.json", None, "No such file"),
         ]:
             with self.subTest(name):
@@ -129,6 +130,21 @@ class FileLoaderTestCase(TestCase):
                 [message] = overrides.problems
                 self.assertIn(f"the file {str(path)!r}: ", message)
                 self.assertIn(problem, message)
+
+    def test_a_malformed_ini_line_is_told_by_its_number_alone(self) -> None:
+        path = self.write("app.ini", "A = 1\nTOKEN s3cret\nB = 2\nPIN s3cret\n")
+        [overrides] = self.load(path)
+        [message] = overrides.problems
+        self.assertIn("lines 2, 4", message)
+        self.assertNotIn("s3cret", message)
+
+    def test_a_percent_sign_of_an_ini_value_is_a_character(self) -> None:
+        path = self.write("app.ini", "TOKEN = s3%cret\nRATE = 5%%\nREF = %(TOKEN)s\n")
+        [overrides] = self.load(path)
+        self.assertEqual(overrides.problems, ())
+        self.assertEqual(
+            overrides.data, {"TOKEN": "s3%cret", "RATE": "5%%", "REF": "%(TOKEN)s"}
+        )
 
     def test_a_format_is_added_by_a_slot(self) -> None:
         class EnvFormat(BaseFormat):
