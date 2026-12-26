@@ -12,7 +12,7 @@ class TupleConfig[TupleType: tuple[t.Any, ...]](BaseConfig[TupleType]):
     """
     A tuple shaped as its default: the same length, an item of the same
     type at each index. Converts a list and a string with a JSON array:
-    ``["localhost", 8080]``.
+    ``["localhost", 8080]``. A bool is not an item of an int.
     """
 
     @t.override
@@ -25,7 +25,8 @@ class TupleConfig[TupleType: tuple[t.Any, ...]](BaseConfig[TupleType]):
                 f"not {len(self.default)}"
             )
         for index, (item, default) in enumerate(zip(value, self.default)):
-            if not isinstance(item, type(default)):
+            is_bool = isinstance(item, bool) and not isinstance(default, bool)
+            if is_bool or not isinstance(item, type(default)):
                 raise TypeError(
                     f"{self.name}: item {index} of {self._show(value)} is not "
                     f"a {type(default).__qualname__}"

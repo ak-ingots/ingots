@@ -121,6 +121,18 @@ class ScriptTestCase(TestCase):
             self.complete("python ../shop/manage.py sh", self.game), ["shop"]
         )
 
+    def test_two_scripts_of_paths_alike_do_not_mix(self) -> None:
+        tmp = pathlib.Path(self.shop).parent
+        scripts = []
+        for name, project in (("my-shop", ShopProject), ("my_shop", GameProject)):
+            (tmp / name).mkdir()
+            (tmp / name / "manage.py").touch()
+            scripts.append(build(project, "--script", f"{tmp / name}/manage.py"))
+        for name, offered in (("my-shop", ["shop"]), ("my_shop", ["game"])):
+            with self.subTest(name):
+                line = f"python {tmp / name}/manage.py {offered[0][:2]}"
+                self.assertEqual(complete(scripts, line), offered)
+
     def test_the_options_of_python_before_the_script(self) -> None:
         for line in ("python -X dev manage.py sh", "python -u -O manage.py sh"):
             with self.subTest(line):
@@ -201,7 +213,7 @@ class TargetTestCase(TestCase):
 
     def test_the_command_takes_the_program_run_by_default(self) -> None:
         with mock.patch.object(sys, "argv", ["/usr/bin/shop"]):
-            self.assertIn(
-                "complete -F _ingots_command_shop_complete_bound shop",
+            self.assertRegex(
                 build(ShopProject),
+                r"complete -F _ingots_command_shop_[0-9a-f]{8}_complete_bound shop\n",
             )

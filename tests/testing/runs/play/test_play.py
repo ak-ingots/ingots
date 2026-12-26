@@ -1,3 +1,5 @@
+import unittest
+
 from ingots.testing import ProjectFixture, ProjectTestCase
 
 from . import SEEN, OtherProject, PlayProject
@@ -22,6 +24,17 @@ class PlayScenario(ProjectTestCase):
 
     async def test_the_second(self) -> None:
         SEEN.append({"test": "second"})
+
+
+class SurprisingScenario(ProjectTestCase):
+    """A bug known, gone when the run asks it to by ``PLAY_NAME``."""
+
+    project = ProjectFixture(PlayProject)
+
+    @unittest.expectedFailure
+    async def test_a_known_bug(self) -> None:
+        SEEN.append({"test": "known bug"})
+        self.assertEqual(self.project.settings.configs.PLAY_NAME, "surprise")
 
 
 class FailingScenario(ProjectTestCase):

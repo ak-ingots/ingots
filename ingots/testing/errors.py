@@ -9,20 +9,22 @@ from ingots.puer import UserError
 
 class TestsFailedError(UserError):
     """
-    Tests of ``testing run`` failed: the command exits with 1, the run of
-    unittest told which above. Create it with :meth:`for_counts`.
+    Tests of ``testing run`` failed, or none ran, a slip in a name for one:
+    the command exits with 1, the run of unittest told which above. Create
+    it with :meth:`for_counts`.
     """
 
     args: tuple[str, int, int]
 
     @classmethod
     def for_counts(cls, failed: int, run: int) -> t.Self:
-        """The error of ``failed`` tests of ``run``."""
-        return cls(f"{failed} of {run} tests failed", failed, run)
+        """The error of ``failed`` tests of ``run``, or of none run."""
+        message = f"{failed} of {run} tests failed" if failed else "no test ran"
+        return cls(message, failed, run)
 
     @property
     def failed(self) -> int:
-        """The tests failed, errors included."""
+        """The tests failed, errors and unexpected successes included."""
         return self.args[1]
 
     @property

@@ -16,7 +16,6 @@ __all__ = (
 
 import argparse
 import asyncio
-import contextlib
 import logging
 import math
 import os
@@ -133,9 +132,11 @@ class PointCommand(BasePerfCommand):
             )
             for part, out in enumerate(outs)
         ]
+        outputs: list[asyncio.Task[None]] = []
         try:
             for child in children:
                 await wait_ready(child)
+                outputs.append(asyncio.create_task(drain_output(child)))
             start = time.time() + START_MARGIN
             for child in children:
                 assert child.stdin is not None
@@ -152,6 +153,8 @@ class PointCommand(BasePerfCommand):
                 if child.returncode is None:
                     child.kill()
                     await child.wait()
+            for output in outputs:
+                output.cancel()
         if any(codes):
             raise RuntimeError(f"a process of the load failed: exit codes {codes}")
         parts = [PointPart.load(out.read_text()) for out in outs]
@@ -230,6 +233,13 @@ async def wait_ready(child: asyncio.subprocess.Process) -> None:
     )
 
 
+async def drain_output(child: asyncio.subprocess.Process) -> None:
+    """Drops what a process of the load prints: a full pipe would block it."""
+    assert child.stdout is not None
+    while await child.stdout.read(1 << 16):
+        pass
+
+
 def count_cpus() -> int:
     """The CPUs the process may run on, those of the load under its scope."""
     return len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else 1
@@ -301,7 +311,8 @@ async def run_clients(
     """
     Runs the clients again and again until the window of the recorder is
     over, a client then cancelled, waiting on its rival or not; the CPU of
-    the process in the window.
+    the process in the window. An error of a client, its ``TimeoutError``
+    too, ends the load with an ``ExceptionGroup``.
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + recorder.end - time.time()
@@ -318,11 +329,14 @@ async def run_clients(
         await asyncio.sleep(recorder.start - time.time())
         started.append(time.process_time())
 
-    with contextlib.suppress(TimeoutError):
+    # not suppress(TimeoutError): it takes that of a client out of the group
+    try:
         async with asyncio.timeout_at(deadline), asyncio.TaskGroup() as tasks:
             tasks.create_task(mark_start())
             for client in clients:
                 tasks.create_task(run(client))
+    except TimeoutError:
+        pass  # the window is over
     return time.process_time() - started[0] if started else 0.0
 
 
