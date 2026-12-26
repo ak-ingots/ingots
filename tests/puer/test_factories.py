@@ -248,3 +248,47 @@ class FactoriesTestCase(unittest.TestCase):
 
             class ToGroup(RunsUnit):
                 run = Factories[Run](Run)  # type: ignore[assignment]
+
+    def test_a_group_of_one_base_is_not_lost_to_another(self) -> None:
+        class TimedRuns(RunsUnit):
+            group = Factories[Entity](*RunsUnit.group.classes, TimedRun)
+
+        class LoggedRuns(RunsUnit):
+            group = Factories[Entity](*RunsUnit.group.classes, LoggedRun)
+
+        with self.assertRaisesRegex(
+            TypeError,
+            r"Both\.group = Factories\(Run, Audit, TimedRun\) does not extend .*"
+            r"LoggedRuns\.group = Factories\(Run, Audit, LoggedRun\): declare .*"
+            r"Both\.group with a slot joining those of all bases$",
+        ):
+
+            class Both(TimedRuns, LoggedRuns):
+                pass
+
+        class Joined(TimedRuns, LoggedRuns):
+            group = Factories[Entity](
+                *TimedRuns.group.classes, *LoggedRuns.group.classes
+            )
+
+        self.assertEqual(Joined.group.classes, (Run, Audit, TimedRun, LoggedRun))
+
+    def test_a_group_holding_those_of_the_other_bases_joins_them(self) -> None:
+        class Plain(RunsUnit):
+            pass
+
+        class LoggedRuns(RunsUnit):  # a subclass stands for its base
+            group = Factories[Entity](LoggedRun, Audit)
+
+        class Kept(LoggedRuns, Plain):
+            pass
+
+        self.assertEqual(Kept.group.classes, (LoggedRun, Audit))
+
+        class Dropping(RunsUnit):
+            group = Factories[Entity](Run)
+
+        with self.assertRaisesRegex(TypeError, r"Lost\.group = Factories\(Run\) does"):
+
+            class Lost(Dropping, Plain):
+                pass
