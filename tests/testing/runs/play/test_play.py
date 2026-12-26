@@ -1,10 +1,11 @@
 from ingots.testing import ProjectFixture, ProjectTestCase
 
-from . import SEEN, PlayProject
+from . import SEEN, OtherProject, PlayProject
 
 
 class PlayScenario(ProjectTestCase):
     project = ProjectFixture(PlayProject, configs={"PLAY_NAME": "scenario"})
+    other = ProjectFixture(OtherProject)
 
     async def test_the_game_of_the_run(self) -> None:
         configs = self.project.settings.configs
@@ -15,6 +16,7 @@ class PlayScenario(ProjectTestCase):
                 "port": configs.PLAY_PORT,
                 "name": configs.PLAY_NAME,
                 "is_configure_logging": configs.IS_CONFIGURE_LOGGING,
+                "host of the other": self.other.settings.configs.PLAY_HOST,
             }
         )
 
@@ -23,7 +25,14 @@ class PlayScenario(ProjectTestCase):
 
 
 class FailingScenario(ProjectTestCase):
+    """Fails and errs when the run asks it to by ``PLAY_NAME``."""
+
     project = ProjectFixture(PlayProject)
+
+    async def test_errs_when_asked(self) -> None:
+        SEEN.append({"test": "erring"})
+        if self.project.settings.configs.PLAY_NAME == "fail":
+            raise RuntimeError("asked to err")
 
     async def test_fails_when_asked(self) -> None:
         SEEN.append({"test": "failing"})

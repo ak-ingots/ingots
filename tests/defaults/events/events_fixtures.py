@@ -1,14 +1,10 @@
 """
-A domain of the events: a shop whose payments are told to their subscribers,
-a receipt, an audit of the staff, one that fails, one that tells of the
-shipping in turn; with a transaction of its own, holding the events of its
-block and dropping them on its rollback, as the facade of an addon does.
+A shop whose payments are told to their subscribers: a receipt, or all, an
+audit of the staff, one that fails, one that tells of the shipping in turn.
 """
 
 import asyncio
-import contextlib
 import typing as t
-from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
 from ingots.defaults import Project
@@ -83,16 +79,17 @@ class ShipOperation(Subscriber[Paid]):
 
 
 class LabelOperation(Subscriber[Shipped]):
+    """Takes a while too: a wait for the shipping alone misses it."""
+
     @t.override
     async def _run(self, parameters: Shipped, metadata: OperationMetadata) -> None:
+        await asyncio.sleep(0.01)
         self.project.shop.seen.append(f"label {parameters.amount}")
 
 
 class ShopUnit(OperationsOwner, Unit):
     class Flags(PermissionFlags):
         AUDIT = 1 << 0
-
-    project: "EventsProject"
 
     permissions = PermissionsSlot(Flags)
 
@@ -102,26 +99,6 @@ class ShopUnit(OperationsOwner, Unit):
     def __init__(self) -> None:
         super().__init__()
         self.seen: list[str] = []
-        self.is_in_transaction = False
-
-    @contextlib.asynccontextmanager
-    async def transaction(self) -> AsyncIterator[None]:
-        """
-        Holds the events of its block: sent once committed, dropped on a
-        rollback; inside another, it is that one.
-        """
-        if self.is_in_transaction:
-            yield
-            return
-        async with self.project.events.hold() as held:
-            self.is_in_transaction = True
-            try:
-                yield
-            except BaseException:
-                held.discard()
-                raise
-            finally:
-                self.is_in_transaction = False
 
 
 class FullShopUnit(ShopUnit):

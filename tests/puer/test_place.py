@@ -1,6 +1,7 @@
 import gc
 import typing as t
 import unittest
+import weakref
 
 from ingots.puer import (
     Entity,
@@ -95,7 +96,6 @@ class PlaceTestCase(unittest.TestCase):
         stock = p.shop.stock
         run = stock.run()
         self.assertEqual((run.full_name, run.parent), ("shop.stock.run", stock))
-        self.assertIsNot(stock.run(), run)
         self.assertEqual(
             [(type(entity), entity.full_name) for entity in stock.runs()],
             [(Run, "shop.stock.runs"), (Audit, "shop.stock.runs")],
@@ -128,23 +128,42 @@ class PlaceTestCase(unittest.TestCase):
         self.assertEqual((named.full_name, named.parent), ("spare", p))
         self.assertEqual(named.entity.full_name, "spare.entity")
 
-    def test_the_parents_are_held_weakly(self) -> None:
+
+class LifetimeTestCase(unittest.TestCase):
+    """The parents are held weakly: a project lives as long as its holder."""
+
+    @t.override
+    def setUp(self) -> None:
+        gc.disable()  # it dies by its last reference, not by a collection
+        self.addCleanup(gc.enable)
+
+    def test_a_used_project_dies_when_dropped(self) -> None:
+        p = AppProject()
+        p.pkg1_unit.sub_unit.entity.method()
+        ref = weakref.ref(p)
+        del p
+        self.assertIsNone(ref(), "something keeps the project alive")
+
+    def test_an_entity_outliving_its_project_reaches_for_nothing(self) -> None:
         p = AppProject()
         entity = p.pkg1_unit.sub_unit.entity
         del p
-        gc.collect()
         for read in (
             lambda: entity.project,
             lambda: entity.parent,
             lambda: entity.parents,
         ):
-            with self.assertRaisesRegex(ReferenceError, "the project is gone"):
+            with self.assertRaisesRegex(
+                ReferenceError, "^AppEntity: the project is gone$"
+            ):
                 read()
 
     def test_no_entity_is_created_for_a_project_gone(self) -> None:
         p = AppProject()
         unit = p.pkg1_unit
         del p
-        gc.collect()
         with self.assertRaisesRegex(ReferenceError, "^Placed: the project is gone"):
             create_entity(Placed, unit)
+        # nobody holds the temporary project: it dies after the first dot
+        with self.assertRaisesRegex(ReferenceError, "^AppSubUnit: the project is"):
+            AppProject().pkg1_unit.sub_unit

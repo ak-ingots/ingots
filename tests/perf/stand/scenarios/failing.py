@@ -1,21 +1,17 @@
-"""A scenario of mistakes: an action that errs, a client that measures nothing."""
+"""A scenario of mistakes, that of ``FAILING_BY``."""
 
+import asyncio
 import typing as t
 
-from ingots.defaults.settings.configs import BoolConfig
-from ingots.perf import LoadClient, LoadGroup, PerfUnit
+from ingots.defaults.settings.configs import StrConfig
+from ingots.perf import LoadClient, LoadGroup, PerfConfigs, PerfUnit
 from ingots.puer import Slot
 
-from tests.perf.fixtures import (
-    ScenariosConfigs,
-    ScenariosProject,
-    ScenariosSettingsUnit,
-)
+from tests.perf.fixtures import ScenariosProject, ScenariosSettingsUnit
 
 
-class FailingConfigs(ScenariosConfigs):
-    FAILING_IS_SILENT = BoolConfig(False)
-    FAILING_IS_BROKEN = BoolConfig(False)
+class FailingConfigs(PerfConfigs):
+    FAILING_BY = StrConfig("an error")
 
 
 class FailingSettings(ScenariosSettingsUnit):
@@ -25,12 +21,18 @@ class FailingSettings(ScenariosSettingsUnit):
 class Failing(LoadClient["PerfProject", "FailingGroup"]):
     @t.override
     async def run(self) -> None:
-        configs = self.project.settings.configs
-        if configs.FAILING_IS_BROKEN:
-            raise RuntimeError("a mistake of the scenario")
-        if not configs.FAILING_IS_SILENT:
-            async with self.measure("fail"):
-                raise LookupError("no such player")
+        match self.project.settings.configs.FAILING_BY:
+            case "an error":
+                async with self.measure("fail"):
+                    raise LookupError("no such player")
+                async with self.measure("work"):  # the client goes on
+                    await asyncio.sleep(0)
+            case "a crash":
+                raise RuntimeError("a mistake of the scenario")
+            case "silence":
+                await asyncio.sleep(0)
+            case "hanging":
+                await asyncio.sleep(5)
 
 
 class FailingGroup(LoadGroup[None]):

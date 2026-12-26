@@ -6,116 +6,107 @@ import os
 import typing as t
 from unittest import mock
 
-from ingots.defaults.cli import CommandRunner, ProjectCliArgs
-from ingots.defaults.logging import configure_startup_logging
-from ingots.defaults.logging.context import LogContextFilter
-from ingots.defaults.logging.startup import STARTUP_LOGGING_FORMAT
+from ingots.defaults import Project
+from ingots.defaults.cli import CommandRunner
+from ingots.defaults.logging import LoggingUnit, configure_startup_logging
+from ingots.defaults.logging.context import LogContextVar
+from ingots.puer import Slot
 
-from .logging_fixtures import REQUEST_ID, LoggingProject
 from tests import TestCase
 
+AUDIT_ID = LogContextVar[str]("test_audit_id")
 
-class StartupLoggingTestCase(TestCase):
-    def test_the_startup_logging_logs_warnings_by_default(self) -> None:
-        configure_startup_logging()
-        self.assertEqual(logging.root.level, logging.WARNING)
-        [handler] = logging.root.handlers
-        self.assertIsInstance(handler.formatter, logging.Formatter)
-        assert handler.formatter is not None
-        self.assertEqual(handler.formatter._fmt, STARTUP_LOGGING_FORMAT)
 
-    def test_the_startup_level_is_set_in_place(self) -> None:
-        configure_startup_logging(logging.DEBUG)
-        configure_startup_logging("INFO")  # replaces the first
-        self.assertEqual(logging.root.level, logging.INFO)
-        self.assertEqual(len(logging.root.handlers), 1)
+class AuditLoggingUnit(LoggingUnit):
+    """Adds a logger of its own, on the default handler."""
+
+    @t.override
+    def build_loggers(self) -> dict[str, dict[str, t.Any]]:
+        audit = {"level": "WARNING", "handlers": ["default"], "propagate": False}
+        return {**super().build_loggers(), "test_audit": audit}
+
+
+class LoggingProject(Project):
+    env_configs_prefix = "TEST"
+    logging = Slot(AuditLoggingUnit)
 
 
 class LoggingTestCase(TestCase):
+    """What the loggers write to the standard error."""
+
     @t.override
     def setUp(self) -> None:
         self.enterContext(mock.patch.dict(os.environ, clear=True))
+        self.err = io.StringIO()
+        self.enterContext(contextlib.redirect_stderr(self.err))
 
-    def create_project(self) -> LoggingProject:
-        project = LoggingProject()
-        project.cli._cli_set_args(ProjectCliArgs())
-        return project
+    def test_the_startup_logging_logs_warnings_by_default(self) -> None:
+        configure_startup_logging()
+        logging.getLogger("test_app").info("dropped")
+        logging.getLogger("test_app").warning("kept")
+        self.assertRegex(self.err.getvalue(), r"^WARNING ▶ kept ▶ test_app:\d+\n$")
 
-    def test_the_configuration_is_built_from_the_configs(self) -> None:
-        project = self.create_project()
-        asyncio.run(project.settings.configure())
-        configs = project.settings.configs
-        config = project.logging.build_config()
-        self.assertEqual(
-            config["formatters"],
-            {
-                "default": {"format": configs.LOGGING_DEFAULT_FORMAT},
-                "ingots": {"format": configs.LOGGING_INGOTS_FORMAT},
-            },
-        )
-        self.assertEqual(config["filters"], {"cvars": {"()": LogContextFilter}})
-        self.assertEqual(
-            config["handlers"]["ingots"],
-            {
-                "class": "logging.StreamHandler",
-                "formatter": "ingots",
-                "filters": ["cvars"],
-            },
-        )
-        self.assertEqual(
-            config["loggers"]["ingots"],
-            {"level": logging.INFO, "handlers": ["ingots"], "propagate": False},
-        )
-        self.assertIn("test_audit", config["loggers"])
-        self.assertFalse(config["disable_existing_loggers"])
-        self.assertNotIn("root", config)
+    def test_the_startup_level_is_set_in_place(self) -> None:
+        configure_startup_logging(logging.ERROR)
+        configure_startup_logging("INFO")  # replaces the first
+        logging.getLogger("test_app").info("once")
+        self.assertRegex(self.err.getvalue(), r"^INFO ▶ once ▶ test_app:\d+\n$")
 
-    def test_the_root_logger_is_configured_when_enabled(self) -> None:
-        os.environ.update(
-            {
-                "TEST_LOGGING_ENABLE_ROOT_LOGGER": "on",
-                "TEST_LOGGING_ROOT_LOGGER_LEVEL": "debug",
-            }
-        )
-        project = self.create_project()
-        asyncio.run(project.settings.configure())
-        self.assertEqual(
-            project.logging.build_config()["root"],
-            {"level": logging.DEBUG, "handlers": ["default"]},
-        )
-
-    def test_configuring_logs_with_the_log_context(self) -> None:
-        project = self.create_project()
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            asyncio.run(project._configure())
-            with REQUEST_ID.bind("a1"):
-                logging.getLogger("ingots.test").info("handled")
-            logging.getLogger("test_audit").warning("audited")
-            logging.getLogger("test_audit").info("dropped")
-        ingots_line, audit_line = err.getvalue().splitlines()
+    def test_the_ingots_logger_is_configured_the_root_keeps_the_startup(self) -> None:
+        configure_startup_logging()
+        existing = logging.getLogger("test_existing")
+        asyncio.run(LoggingProject()._configure())
+        with AUDIT_ID.bind("a1"):
+            logging.getLogger("ingots.test").info("handled")
+        existing.warning("started")
+        ingots_line, startup_line = self.err.getvalue().splitlines()
         self.assertRegex(
             ingots_line,
             r"^◈◈◈ \S+ \S+ ▶ INFO ▶ handled ▶ ingots\.test:\d+ ▶ \S+ "
-            r"▶ test_request_id=a1$",
+            r"▶ test_audit_id=a1$",
         )
+        self.assertRegex(startup_line, r"^WARNING ▶ started ▶ test_existing:\d+$")
+
+    def test_a_subclass_adds_a_logger_on_the_default_handler(self) -> None:
+        asyncio.run(LoggingProject()._configure())
+        logging.getLogger("test_audit").info("dropped")
+        logging.getLogger("test_audit").warning("audited")
         self.assertRegex(
-            audit_line, r"^\S+ \S+ ▶ WARNING ▶ audited ▶ test_audit:\d+ ▶ \S+ ▶ -$"
+            self.err.getvalue(),
+            r"^\S+ \S+ ▶ WARNING ▶ audited ▶ test_audit:\d+ ▶ \S+ ▶ -\n$",
         )
 
-    def test_configuring_leaves_the_logging_alone_when_told(self) -> None:
+    def test_the_configs_set_the_levels_and_the_formats(self) -> None:
+        os.environ.update(
+            {
+                "TEST_LOGGING_INGOTS_LEVEL": "warning",
+                "TEST_LOGGING_INGOTS_FORMAT": "ingots %(message)s",
+                "TEST_LOGGING_ENABLE_ROOT_LOGGER": "on",
+                "TEST_LOGGING_ROOT_LOGGER_LEVEL": "debug",
+                "TEST_LOGGING_DEFAULT_FORMAT": "root %(message)s",
+                "TEST_LOGGING_DISABLE_EXISTING_LOGGERS": "on",
+            }
+        )
+        existing = logging.getLogger("test_existing")
+        asyncio.run(LoggingProject()._configure())
+        logging.getLogger("ingots.test").info("dropped")
+        logging.getLogger("ingots.test").warning("one")
+        logging.getLogger("test_new").debug("two")
+        existing.error("disabled")
+        self.assertEqual(self.err.getvalue(), "ingots one\nroot two\n")
+
+    def test_the_logging_is_left_alone_when_told(self) -> None:
         os.environ["TEST_IS_CONFIGURE_LOGGING"] = "off"
-        project = self.create_project()
-        with mock.patch("logging.config.dictConfig") as dict_config:
-            asyncio.run(project._configure())
-        dict_config.assert_not_called()
+        configure_startup_logging()
+        ingots = logging.getLogger("ingots")
+        before = (ingots.level, ingots.handlers[:], ingots.propagate)
+        asyncio.run(LoggingProject()._configure())
+        self.assertEqual((ingots.level, ingots.handlers, ingots.propagate), before)
 
     def test_the_info_command_prints_the_configuration(self) -> None:
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            self.assertEqual(
-                CommandRunner(LoggingProject, ["logging", "info"]).run(), 0
-            )
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = CommandRunner(LoggingProject, ["logging", "info"]).run()
+        self.assertEqual(code, 0)
         printed = out.getvalue()
         self.assertTrue(printed.startswith("Logging:\n    version: 1\n"))
         self.assertIn(

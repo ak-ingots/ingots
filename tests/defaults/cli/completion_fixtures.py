@@ -86,13 +86,25 @@ def build(project_cls: type[Project], *target: str) -> str:
     return out.getvalue()
 
 
-def complete(scripts: t.Sequence[str], line: str, cwd: str = ".") -> list[str]:
+def complete(
+    scripts: t.Sequence[str], line: str, cwd: str = ".", *, after: t.Sequence[str] = ()
+) -> list[str]:
     """
     What bash offers at the end of ``line``, an operator pressing Tab, the
-    scripts sourced in their order, a completion of another tool among them:
-    the words split at the spaces and at ``=``, as bash splits them, and the
-    function bound to the program of the line called as bash calls it.
+    scripts sourced in their order, a completion of another tool among them;
+    ``after`` are the lines of the Tabs before, in the same terminal.
     """
+    tabs = [_press_tab(tab) for tab in (*after, line)]
+    program = "\n".join([*scripts, *tabs, "printf '%s\\n' \"${COMPREPLY[@]}\""])
+    result = subprocess.run(
+        ["bash", "-c", program], capture_output=True, text=True, cwd=cwd, check=True
+    )
+    return sorted(filter(None, result.stdout.splitlines()))
+
+
+def _press_tab(line: str) -> str:
+    # the words split at the spaces and at "=", as bash splits them, and the
+    # function bound to the program of the line called as bash calls it
     words = [
         part
         for word in line.split(" ")
@@ -100,19 +112,13 @@ def complete(scripts: t.Sequence[str], line: str, cwd: str = ".") -> list[str]:
         if part or not word
     ]
     words_bash = " ".join(f"'{word}'" for word in words)
-    program = "\n".join(
+    return "\n".join(
         [
-            *scripts,
             f"COMP_WORDS=({words_bash}); COMP_CWORD={len(words) - 1}",
             # bash looks for the completion of the full path, then of its name
             "cmd=${COMP_WORDS[0]}",
             'spec=$(complete -p -- "$cmd" 2>/dev/null || complete -p -- "${cmd##*/}")',
             'fn=$(sed -E "s/.* -F ([^ ]+) .*/\\1/" <<< "$spec")',
             '"$fn" "$cmd" "${COMP_WORDS[COMP_CWORD]}" "${COMP_WORDS[COMP_CWORD-1]}"',
-            "printf '%s\\n' \"${COMPREPLY[@]}\"",
         ]
     )
-    result = subprocess.run(
-        ["bash", "-c", program], capture_output=True, text=True, cwd=cwd, check=True
-    )
-    return sorted(filter(None, result.stdout.splitlines()))

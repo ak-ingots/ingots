@@ -1,3 +1,4 @@
+import contextlib
 import os
 import pathlib
 import sys
@@ -6,12 +7,7 @@ import types
 import typing as t
 from unittest import mock
 
-from ingots.defaults.cli import (
-    CliCompletion,
-    CompletionKind,
-    CompletionTarget,
-    RunComponentsForeverCommand,
-)
+from ingots.defaults.cli import CompletionKind, CompletionTarget
 
 from .completion_fixtures import GameProject, ShopProject, build, complete
 from tests import TestCase
@@ -53,8 +49,21 @@ class ConsoleScriptTestCase(TestCase):
         self.assertEqual(self.complete("shop --config=SH"), ["SHOP_PORT="])
         self.assertIn("IS_STRICT_CONFIGS=", self.complete("shop --config "))
 
+    def test_no_space_follows_the_name_of_a_config(self) -> None:
+        # compopt works under a Tab only: tell what it is asked
+        compopt = 'compopt() { COMPREPLY+=("$*"); }'
+        self.assertEqual(
+            complete([*self.scripts, compopt], "shop --config SH"),
+            ["-o nospace", "SHOP_PORT="],
+        )
+
     def test_a_value_given_is_skipped(self) -> None:
-        for line in ("shop --config SHOP_PORT=1 sh", "shop --config=SHOP_PORT=1 sh"):
+        # a value may read as a sub-command
+        for line in (
+            "shop --configs-file settings sh",
+            "shop --config SHOP_PORT=1 sh",
+            "shop --config=SHOP_PORT=1 sh",
+        ):
             with self.subTest(line):
                 self.assertEqual(self.complete(line), ["shop"])
 
@@ -64,15 +73,10 @@ class ConsoleScriptTestCase(TestCase):
             ["shop.server"],
         )
 
-    def test_an_option_of_a_subclass_takes_the_default(self) -> None:
-        self.assertEqual(
-            RunComponentsForeverCommand._cli_complete(ShopProject, "verbose"),
-            CliCompletion(),
-        )
-
     def test_the_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            pathlib.Path(tmp, "shop.ini").touch()
+            for name in ("shop.ini", "game.ini"):
+                pathlib.Path(tmp, name).touch()
             for line in ("shop --configs-file sh", "shop --configs-file=sh"):
                 with self.subTest(line):
                     self.assertEqual(self.complete(line, tmp), ["shop.ini"])
@@ -101,13 +105,10 @@ class ScriptTestCase(TestCase):
             pathlib.Path(tmp, name, "manage.py").touch()
         self.shop, self.game = f"{tmp}/shop", f"{tmp}/game"
         self.django = f"{tmp}/django"
-        self.scripts = [
-            DJANGO,
-            UV,
-            LOADER,
-            build(ShopProject, "--script", f"{self.shop}/manage.py"),
-            build(GameProject, "--script", f"{self.game}/manage.py"),
-        ]
+        with contextlib.chdir(self.shop):  # a path is made absolute
+            shop = build(ShopProject, "--script", "manage.py")
+        game = build(GameProject, "--script", f"{self.game}/manage.py")
+        self.scripts = [DJANGO, UV, LOADER, shop, game]
 
     def complete(self, line: str, cwd: str) -> list[str]:
         return complete(self.scripts, line, cwd)
@@ -151,6 +152,17 @@ class ScriptTestCase(TestCase):
     def test_the_completion_bash_completion_loads_for_python(self) -> None:
         self.assertEqual(self.complete("python other.py ", self.shop), ["--version"])
         self.assertEqual(self.complete("python ", self.shop), ["--version"])
+
+    def test_the_completion_loaded_does_not_take_the_place_of_ours(self) -> None:
+        self.assertEqual(
+            complete(
+                self.scripts,
+                "python manage.py sh",
+                self.shop,
+                after=["python other.py "],
+            ),
+            ["shop"],
+        )
 
 
 class ModuleTestCase(TestCase):

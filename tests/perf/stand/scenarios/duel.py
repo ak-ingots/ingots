@@ -14,16 +14,20 @@ from tests.perf.fixtures import ScenariosProject
 class Pair:
     inviter: str
     invitee: str
-    rank: int
+    rank: "int"  # an annotation may be a string
     is_ranked: bool
 
 
 class Inviter(LoadClient["PerfProject", "DuelGroup"]):
     @t.override
+    async def asyncSetUp(self) -> None:
+        self.action = f"invite-{self.group.seeded.rank}"
+
+    @t.override
     async def run(self) -> None:
         self.group.invitations += 1
         key = f"{self.group.seeded.inviter}-{self.group.invitations}"
-        async with self.measure("invite"):
+        async with self.measure(self.action):
             await self.project.echo.echo(key)
         self.group.start("invited-to-accepted", key)
         await self.group.queue.put(key)
