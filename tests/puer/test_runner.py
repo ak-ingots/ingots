@@ -1,191 +1,318 @@
+"""
+The runner: its stages, its exit code and the signals stopping it. The runs
+that end by killing the process are of a child process, this module its own.
+"""
+
+import asyncio
 import gc
+import os
 import pathlib
 import signal
 import subprocess
 import sys
 import typing as t
-from unittest import mock
+import weakref
+from collections.abc import Awaitable, Callable
 
-from .runner_fixtures import (
-    EVENTS,
-    PROJECTS,
-    BrokenStopRunner,
-    DebugRunner,
-    ExitingRunner,
-    FailingRunner,
-    FailingShutDownProject,
-    HangingProject,
-    MistakenRunner,
-    ObstinateRunner,
-    RecordingRunner,
-    ServingRunner,
-    StubbornRunner,
-    UnkillableRunner,
-)
+from ingots.puer import BaseRunner, Project, UserError
+
 from tests import TestCase
+
+type Work = Callable[["WorkRunner"], Awaitable[int]]
+
+LOGGER = "ingots.puer.runner"
+
+# what happened during a run: its project is gone when it returns
+EVENTS: list[str] = []
+
+
+class RecordingProject(Project):
+    @t.override
+    async def _configure(self) -> None:
+        EVENTS.append("configure")
+
+    @t.override
+    async def _shut_down(self) -> None:
+        EVENTS.append("shut down")
+
+
+class FailingShutDownProject(RecordingProject):
+    @t.override
+    async def _shut_down(self) -> None:
+        raise RuntimeError("boom")
+
+
+class WorkRunner(BaseRunner):
+    """Runs the function of a test as its workflow, not waiting long for its stop."""
+
+    def __init__(
+        self,
+        work: Work,
+        project_cls: type[Project] = RecordingProject,
+        timeout: float = 0.05,
+    ) -> None:
+        super().__init__(project_cls)
+        self.work = work
+        self.timeout = timeout
+
+    @t.override
+    def _prepare_run(self) -> None:
+        self._graceful_timeout = self.timeout
+
+    @t.override
+    async def _run_workflow(self) -> int:
+        return await self.work(self)
+
+
+async def exit_0(runner: WorkRunner) -> int:
+    EVENTS.append("work")
+    return 0
+
+
+async def exit_3(runner: WorkRunner) -> int:
+    return 3
+
+
+async def fail(runner: WorkRunner) -> int:
+    raise RuntimeError("boom")
+
+
+async def wait_cancelled(name: str) -> None:
+    """Waits longer than any signal takes, telling it was cancelled."""
+    try:
+        await asyncio.sleep(5)
+    except asyncio.CancelledError:
+        EVENTS.append(f"{name} cancelled")
+        raise
+
+
+def send(*signals: signal.Signals) -> None:
+    """Sends the signals to this process, the loop turning between them."""
+
+    async def send_all() -> None:
+        for sig in signals:
+            os.kill(os.getpid(), sig)
+            await asyncio.sleep(0.01)
+
+    asyncio.get_running_loop().create_task(send_all())
+
+
+async def survive(runner: WorkRunner) -> int:
+    """A workflow that does not give in to cancelling, sent three signals."""
+    send(*[signal.Signals[sys.argv[1]]] * 3)
+    while True:
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            pass
 
 
 class RunnerTestCase(TestCase):
     @t.override
     def setUp(self) -> None:
         EVENTS.clear()
-        PROJECTS.clear()
+
+    def run_logged(self, runner: BaseRunner) -> tuple[int, list[str]]:
+        """The exit code of a run and the messages of its warnings and errors."""
+        with self.assertLogs(LOGGER, "WARNING") as logs:
+            code = runner.run()
+        return code, [record.getMessage() for record in logs.records]
 
 
 class StagesTestCase(RunnerTestCase):
     def test_a_run_configures_works_and_shuts_down(self) -> None:
-        self.assertEqual(RecordingRunner().run(), 0)
-        self.assertEqual(EVENTS, ["configure", "work, debug=False", "shut down"])
+        self.assertEqual(WorkRunner(exit_0).run(), 0)
+        self.assertEqual(EVENTS, ["configure", "work", "shut down"])
 
     def test_the_workflow_gives_the_exit_code(self) -> None:
-        self.assertEqual(ExitingRunner().run(), 3)
+        self.assertEqual(WorkRunner(exit_3).run(), 3)
 
     def test_a_failing_workflow_exits_with_1_and_still_shuts_down(self) -> None:
-        with self.assertLogs("ingots.puer.runner", "ERROR") as logs:
-            self.assertEqual(FailingRunner().run(), 1)
+        with self.assertLogs(LOGGER, "ERROR") as logs:
+            self.assertEqual(WorkRunner(fail).run(), 1)
         self.assertEqual(EVENTS, ["configure", "shut down"])
-        self.assertIn("the workflow failed", logs.output[0])
+        [record] = logs.records
+        self.assertEqual(
+            record.getMessage(), "the workflow failed: RuntimeError('boom')"
+        )
+        self.assertTrue(record.exc_info)
 
-    def test_a_user_error_is_logged_by_its_message(self) -> None:
-        with self.assertLogs("ingots.puer.runner", "ERROR") as logs:
-            self.assertEqual(MistakenRunner().run(), 1)
-        self.assertEqual(EVENTS, ["configure", "shut down"])
+    def test_a_user_error_is_logged_by_its_message_alone(self) -> None:
+        async def mistake(runner: WorkRunner) -> int:
+            raise UserError("no such file: a.txt")
+
+        with self.assertLogs(LOGGER, "ERROR") as logs:
+            self.assertEqual(WorkRunner(mistake).run(), 1)
         [record] = logs.records
         self.assertEqual(
             record.getMessage(), "the workflow failed: no such file: a.txt"
         )
         self.assertIsNone(record.exc_info)
 
-    def test_a_failing_shut_down_exits_with_1(self) -> None:
-        with self.assertLogs("ingots.puer.runner", "ERROR") as logs:
-            self.assertEqual(RecordingRunner(FailingShutDownProject).run(), 1)
-        self.assertIn("shutting down failed", logs.output[0])
+    def test_a_failing_configuring_shuts_down_without_the_workflow(self) -> None:
+        class FailingProject(RecordingProject):
+            @t.override
+            async def _configure(self) -> None:
+                raise RuntimeError("boom")
 
-    def test_a_failing_shut_down_keeps_the_workflow_exit_code(self) -> None:
-        class Runner(ExitingRunner):
-            def __init__(self) -> None:
-                super().__init__(FailingShutDownProject)
+        self.assertEqual(
+            self.run_logged(WorkRunner(exit_0, FailingProject)),
+            (1, ["configuring failed: RuntimeError('boom')"]),
+        )
+        self.assertEqual(EVENTS, ["shut down"])
 
-        with self.assertLogs("ingots.puer.runner", "ERROR"):
-            self.assertEqual(Runner().run(), 3)
+    def test_a_failing_shut_down_turns_the_exit_code_0_alone_into_1(self) -> None:
+        for work, code in ((exit_0, 1), (exit_3, 3)):
+            with self.subTest(work.__name__):
+                self.assertEqual(
+                    self.run_logged(WorkRunner(work, FailingShutDownProject)),
+                    (code, ["shutting down failed: RuntimeError('boom')"]),
+                )
 
-    def test_a_subclass_turns_the_debug_mode_on(self) -> None:
-        DebugRunner().run()
-        self.assertIn("work, debug=True", EVENTS)
+    def test_a_workflow_exiting_the_process_still_shuts_down(self) -> None:
+        async def leave(runner: WorkRunner) -> int:
+            sys.exit(4)
+
+        with self.assertNoLogs(LOGGER, "WARNING"), self.assertRaises(SystemExit):
+            WorkRunner(leave).run()
+        self.assertEqual(EVENTS, ["configure", "shut down"])
+
+    def test_a_runner_turns_the_debug_mode_on_before_its_run(self) -> None:
+        async def tell(runner: WorkRunner) -> int:
+            return int(asyncio.get_running_loop().get_debug())
+
+        class DebugRunner(WorkRunner):
+            @t.override
+            def _prepare_run(self) -> None:
+                self._debug = True
+
+        self.assertEqual(WorkRunner(tell).run(), 0)
+        self.assertEqual(DebugRunner(tell).run(), 1)
+
+    def test_the_project_lives_as_long_as_the_run(self) -> None:
+        refs: list[weakref.ref[Project]] = []
+
+        async def keep_ref(runner: WorkRunner) -> int:
+            refs.append(weakref.ref(runner.project))
+            return 0
+
+        runner = WorkRunner(keep_ref)
+        gc.disable()  # it dies by its last reference, not by a collection
+        try:
+            runner.run()
+            self.assertIsNone(refs[0](), "something keeps the project alive")
+        finally:
+            gc.enable()
+        with self.assertRaisesRegex(RuntimeError, "WorkRunner: no project is running"):
+            runner.project
 
 
-class StoppingTestCase(RunnerTestCase):
+class SignalsTestCase(RunnerTestCase):
     def test_a_signal_asks_the_workflow_to_stop(self) -> None:
-        self.assertEqual(ServingRunner().run(), 0)
-        self.assertEqual(
-            EVENTS, ["configure", "serving", "stop", "served", "shut down"]
-        )
+        class ServingRunner(WorkRunner):
+            stopped: asyncio.Event
 
-    def test_a_workflow_ignoring_stop_is_cancelled_after_the_timeout(self) -> None:
-        with self.assertLogs("ingots.puer.runner", "WARNING") as logs:
-            self.assertEqual(StubbornRunner().run(), 1)
-        self.assertEqual(EVENTS, ["configure", "cancelled", "shut down"])
-        self.assertEqual(
-            list_messages(logs.output),
-            ["the workflow did not stop in time", "the workflow was cancelled"],
-        )
+            @t.override
+            async def _stop_workflow(self) -> None:
+                EVENTS.append("stop")
+                self.stopped.set()
 
-    def test_a_failing_stop_still_cancels_after_the_timeout(self) -> None:
-        with self.assertLogs("ingots.puer.runner", "WARNING") as logs:
-            self.assertEqual(BrokenStopRunner().run(), 1)
-        self.assertEqual(
-            list_messages(logs.output)[0].splitlines()[0],
-            "stopping the workflow failed: RuntimeError('boom')",
-        )
-        self.assertEqual(EVENTS, ["configure", "cancelled", "shut down"])
+        for sig in (signal.SIGINT, signal.SIGTERM):
+
+            async def serve(runner: WorkRunner) -> int:
+                assert isinstance(runner, ServingRunner)
+                runner.stopped = asyncio.Event()
+                send(sig)
+                await runner.stopped.wait()
+                EVENTS.append("served")
+                return 0
+
+            with self.subTest(sig.name), self.assertNoLogs(LOGGER, "WARNING"):
+                EVENTS.clear()
+                self.assertEqual(ServingRunner(serve, timeout=60).run(), 0)
+                self.assertEqual(EVENTS, ["configure", "stop", "served", "shut down"])
+
+    def test_a_workflow_not_stopping_is_cancelled_after_the_timeout(self) -> None:
+        async def ignore(runner: WorkRunner) -> int:
+            send(signal.SIGTERM)
+            await wait_cancelled("work")
+            return 0
+
+        class BrokenStopRunner(WorkRunner):
+            @t.override
+            async def _stop_workflow(self) -> None:
+                raise RuntimeError("boom")
+
+        late = ["the workflow did not stop in time", "the workflow was cancelled"]
+        broken = "stopping the workflow failed: RuntimeError('boom')"
+        # a runner runs again, its signals counted from the first
+        runner = WorkRunner(ignore)
+        for name, each, messages in (
+            ("ignoring", runner, late),
+            ("again", runner, late),
+            ("failing to stop", BrokenStopRunner(ignore), [broken, *late]),
+        ):
+            with self.subTest(name):
+                EVENTS.clear()
+                self.assertEqual(self.run_logged(each), (1, messages))
+                self.assertEqual(EVENTS, ["configure", "work cancelled", "shut down"])
 
     def test_a_second_signal_cancels_at_once(self) -> None:
-        with self.assertLogs("ingots.puer.runner", "WARNING") as logs:
-            self.assertEqual(ObstinateRunner().run(), 1)
-        self.assertEqual(EVENTS, ["configure", "cancelled", "shut down"])
+        async def ignore(runner: WorkRunner) -> int:
+            send(signal.SIGTERM, signal.SIGINT)
+            await wait_cancelled("work")
+            return 0
+
         self.assertEqual(
-            list_messages(logs.output),
-            ["SIGTERM received, cancelling", "the workflow was cancelled"],
+            self.run_logged(WorkRunner(ignore, timeout=60)),
+            (1, ["SIGINT received, cancelling", "the workflow was cancelled"]),
         )
+        self.assertEqual(EVENTS, ["configure", "work cancelled", "shut down"])
 
-    def test_a_signal_cancels_configuring_and_then_shutting_down(self) -> None:
-        with self.assertLogs("ingots.puer.runner", "WARNING") as logs:
-            self.assertEqual(RecordingRunner(HangingProject).run(), 1)
+    def test_a_signal_cancels_configuring_and_the_next_shutting_down(self) -> None:
+        class HangingProject(Project):
+            @t.override
+            async def _configure(self) -> None:
+                send(signal.SIGTERM)
+                await wait_cancelled("configure")
+
+            @t.override
+            async def _shut_down(self) -> None:
+                send(signal.SIGTERM)
+                await wait_cancelled("shut down")
+
         self.assertEqual(
-            EVENTS,
-            ["configure", "configure cancelled", "shut down", "shut down cancelled"],
+            self.run_logged(WorkRunner(exit_0, HangingProject)),
+            (
+                1,
+                [
+                    "SIGTERM received, cancelling",
+                    "configuring was cancelled",
+                    "SIGTERM received, cancelling",
+                    "shutting down was cancelled",
+                ],
+            ),
         )
-        self.assertEqual(
-            list_messages(logs.output),
-            [
-                "SIGTERM received, cancelling",
-                "configuring was cancelled",
-                "SIGTERM received, cancelling",
-                "shutting down was cancelled",
-            ],
-        )
+        self.assertEqual(EVENTS, ["configure cancelled", "shut down cancelled"])
 
-    def test_a_third_signal_restores_the_default_action_and_resends(self) -> None:
-        # the kill itself is faked here: the next test kills a child process
-        with (
-            mock.patch("ingots.puer.runner.os") as os_mock,
-            self.assertLogs("ingots.puer.runner", "WARNING") as logs,
-            self.assertRaises(Killed),
-        ):
-            os_mock.kill.side_effect = Killed
-            UnkillableRunner().run()
-        os_mock.kill.assert_called_once_with(
-            os_mock.getpid.return_value, signal.SIGTERM
-        )
-        self.assertEqual(signal.getsignal(signal.SIGTERM), signal.SIG_DFL)
-        self.assertIn(
-            "SIGTERM received a third time, exiting", list_messages(logs.output)
-        )
-        # the run is cancelled on the way out, and still shuts down
-        self.assertEqual(EVENTS, ["configure", "cancelled", "shut down"])
+    def test_a_third_signal_kills_the_process_by_it(self) -> None:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(sig.name):
+                done = subprocess.run(
+                    [sys.executable, "-m", __name__, sig.name],
+                    cwd=pathlib.Path(__file__).parents[2],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                self.assertEqual(done.returncode, -sig, done.stderr)
+                self.assertIn(f"{sig.name} received a third time", done.stderr)
 
-    def test_a_third_signal_kills_the_process(self) -> None:
-        # the process dies by the signal, so it is not this one
-        script = (
-            "from tests.puer.runner_fixtures import UnkillableRunner\n"
-            "UnkillableRunner().run()\n"
-        )
-        done = subprocess.run(
-            [sys.executable, "-c", script],
-            cwd=pathlib.Path(__file__).parents[2],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        self.assertEqual(done.returncode, -signal.SIGTERM, done.stderr)
-        self.assertIn("SIGTERM received a third time, exiting", done.stderr)
-
-    def test_the_signal_handlers_are_removed_after_the_run(self) -> None:
-        RecordingRunner().run()
+    def test_the_signals_are_the_process_s_again_after_the_run(self) -> None:
+        WorkRunner(exit_0).run()
         self.assertIs(signal.getsignal(signal.SIGINT), signal.default_int_handler)
         self.assertEqual(signal.getsignal(signal.SIGTERM), signal.SIG_DFL)
 
 
-class LifetimeTestCase(RunnerTestCase):
-    def test_the_runner_drops_the_project_when_done(self) -> None:
-        gc.disable()
-        try:
-            runner = RecordingRunner()
-            runner.run()
-            (ref,) = PROJECTS
-            self.assertIsNone(ref(), "something keeps the project alive")
-        finally:
-            gc.enable()
-
-    def test_no_project_is_running_outside_a_run(self) -> None:
-        with self.assertRaisesRegex(RuntimeError, "no project is running"):
-            RecordingRunner().project
-
-
-def list_messages(output: list[str]) -> list[str]:
-    # "LEVEL:logger:message" -> "message"
-    return [line.split(":", 2)[2] for line in output]
-
-
-class Killed(SystemExit):
-    """Stands for the process killed by a signal: it ends the event loop."""
+if __name__ == "__main__":
+    WorkRunner(survive).run()

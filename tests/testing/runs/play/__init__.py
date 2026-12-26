@@ -5,6 +5,7 @@ out of the discovery of the suite, ``runs/`` being no package.
 
 import typing as t
 
+from ingots.defaults import Project
 from ingots.defaults.settings import SettingsUnit
 from ingots.defaults.settings.configs import Configs, IntConfig, StrConfig
 from ingots.puer import Slot
@@ -25,5 +26,12 @@ class PlaySettingsUnit(SettingsUnit):
 
 
 class PlayProject(TestingProject):
+    env_configs_prefix = "PLAY"
+    settings = Slot(PlaySettingsUnit)
+
+
+class OtherProject(Project):
+    """A project of a scenario beside that of the run."""
+
     env_configs_prefix = "PLAY"
     settings = Slot(PlaySettingsUnit)

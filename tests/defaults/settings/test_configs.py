@@ -37,7 +37,7 @@ MOMENT = datetime.datetime(2026, 10, 19, 12, 30)
 
 
 class ConfigTestCase(TestCase):
-    """Each config converts what it converts and rejects the rest."""
+    """Each config converts what it converts and rejects the rest, by its name."""
 
     def assert_converts(
         self, config: BaseConfig[t.Any], *cases: tuple[object, object]
@@ -52,7 +52,10 @@ class ConfigTestCase(TestCase):
         self, config: BaseConfig[t.Any], error: type[Exception], *datas: object
     ) -> None:
         for data in datas:
-            with self.subTest(data=data), self.assertRaises(error):
+            with (
+                self.subTest(data=data),
+                self.assertRaisesRegex(error, f"^{config.name}: "),
+            ):
                 config.deserialize(data)
 
     def test_bool(self) -> None:
@@ -60,8 +63,8 @@ class ConfigTestCase(TestCase):
         self.assert_converts(
             config,
             *[(True, True), (1, True), (0, False), ("Yes", True), ("on", True)],
-            *[("1", True), ("FALSE", False), ("no", False), ("off", False)],
-            ("0", False),
+            *[("1", True), ("true", True), ("FALSE", False), ("no", False)],
+            *[("off", False), ("0", False)],
         )
         self.assert_rejects(config, ValueError, "", "nope", "2")
         self.assert_rejects(config, TypeError, 2, None, 1.0)
@@ -77,9 +80,7 @@ class ConfigTestCase(TestCase):
         self.assert_converts(config, (0.5, 0.5), (2, 2.0), ("1e3", 1000.0))
         self.assert_rejects(config, ValueError, "half")
         self.assert_rejects(config, TypeError, False, None)
-
-    def test_an_int_is_a_float(self) -> None:
-        self.assertEqual(FloatConfig(1).default, 1)
+        self.assertEqual(FloatConfig(1).default, 1)  # an int is a float too
 
     def test_decimal(self) -> None:
         config = DecimalConfig(decimal.Decimal(0))
@@ -162,10 +163,6 @@ class ConfigTestCase(TestCase):
         )
         self.assert_rejects(config, ValueError, "[oops")
         self.assert_rejects(config, TypeError, '["1"]', "[true]", "[1.5]", 8)
-        self.assertEqual(repr(config), "ListConfig(int, (1, 2, 4))")
-        self.assertIs(config.item_type, int)
-
-    def test_list_of_bools(self) -> None:
         self.assert_converts(ListConfig(bool), ("[true, false]", (True, False)))
 
 
@@ -177,6 +174,7 @@ class ValidateTestCase(TestCase):
             (BoolConfig(False), 1),
             (IntConfig(0), True),
             (FloatConfig(0.0), "1.0"),
+            (FloatConfig(0.0), True),
             (DecimalConfig(decimal.Decimal(0)), 1),
             (StrConfig(""), 1),
             (DateConfig(DAY), MOMENT),
@@ -201,16 +199,8 @@ class ConfigDefinitionTestCase(TestCase):
             PORT = IntConfig(1)
 
         self.assertEqual(Holder.PORT.name, "PORT")
-        self.assertEqual(repr(Holder.PORT), "IntConfig(1)")
-
-    def test_errors_name_the_config(self) -> None:
-        class Holder:
-            PORT = IntConfig(1)
-
         with self.assertRaisesRegex(ValueError, r"^PORT: 'x' is not an int$"):
             Holder.PORT.deserialize("x")
-        with self.assertRaisesRegex(TypeError, r"^PORT: cannot convert NoneType"):
-            Holder.PORT.deserialize(None)
 
 
 class SecureStrConfigTestCase(TestCase):
@@ -218,6 +208,8 @@ class SecureStrConfigTestCase(TestCase):
         config = SecureStrConfig("secret")
         self.assertEqual(repr(config), "SecureStrConfig('***')")
         self.assertEqual(config.format_value("secret"), "***")
-        with self.assertRaises(TypeError) as raised:
-            config.deserialize(12345)
-        self.assertNotIn("12345", str(raised.exception))
+        for check in (config.deserialize, config.validate):
+            with self.subTest(check.__name__):
+                with self.assertRaises(TypeError) as raised:
+                    check(12345)
+                self.assertNotIn("12345", str(raised.exception))

@@ -1,9 +1,13 @@
+"""The bootstraps of the domain: what they build runs, is told and formatted."""
+
+import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
+import typing as t
 import unittest
-from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -18,341 +22,207 @@ from py_bootstrap.testing import BootstrapContractMixin, built
 
 black = __import__("black") if find_spec("black") else None
 
-
-def assert_generated_files_are_formatted(
-    case: unittest.TestCase, ref: str, cases: tuple[dict[str, str], ...]
-) -> None:
-    for params in cases:
-        with case.subTest(ref=ref, params=params), built(ref, params) as out:
-            for path in sorted(out.rglob("*.py")):
-                text = path.read_text()
-                compile(text, str(path), "exec")
-                for number, line in enumerate(text.splitlines(), 1):
-                    case.assertLessEqual(len(line), 88, f"{path.name}:{number}")
-                if black is not None:
-                    formatted = black.format_str(text, mode=black.Mode())
-                    case.assertEqual(text, formatted, path.name)
-
-
-NAMES: tuple[dict[str, str], ...] = (
-    {"name": "shop", "parent": "ingot_shop"},
-    {"name": "demo-shop", "parent": "ingot_shop.cli"},
-    {"name": "payment-gateway-adapter", "parent": "ingot_notify.channels.providers"},
-)
+# a repository of an addon, its project and a part of each kind in it
+BUILDS: dict[str, dict[str, str]] = {
+    "ingots/project": {"name": "demo-shop", "parent": "shop"},
+    "ingots/unit": {"name": "orders", "parent": "shop"},
+    "ingots/entity": {"name": "order-book", "parent": "shop.orders"},
+    "ingots/component": {"name": "redis-cache", "parent": "shop.orders"},
+    "ingots/operation": {"name": "place-order", "parent": "shop.orders"},
+    "ingots/permission-flags": {"name": "orders", "parent": "shop.orders"},
+    "ingots/command": {"name": "report", "parent": "shop.cli"},
+    "ingots/test-case": {
+        "name": "sign-in",
+        "parent": "shop.orders",
+        "project": "shop.demo_shop.DemoShopProject",
+    },
+}
 
 
 class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
     DOMAIN = "ingots"
-    PARAMS = {
-        "ingots/unit": {"name": "demo-shop", "parent": "ingot_shop.orders"},
-        "ingots/project": {"name": "demo-shop"},
-        "ingots/command": {"name": "demo-shop", "parent": "ingot_shop.orders"},
-        "ingots/entity": {"name": "demo-shop", "parent": "ingot_shop.orders"},
-        "ingots/component": {"name": "demo-shop", "parent": "ingot_shop.orders"},
-        "ingots/operation": {"name": "demo-shop", "parent": "ingot_shop.orders"},
-        "ingots/permission-flags": {"name": "demo-shop", "parent": "ingot_shop.orders"},
-        "ingots/test-case": {
-            "name": "demo-shop",
-            "project": "demo.project.DemoProject",
-        },
-    }
+    PARAMS = BUILDS
 
 
-# the class each NEXT_STEPS of the domain names, as the build defines it
-STEPS_CLASSES = {
-    "ingots/unit": "DemoShopUnit",
-    "ingots/command": "DemoShopCommandsUnit",
-    "ingots/entity": "DemoShop",
-    "ingots/component": "DemoShop",
-    "ingots/operation": "DemoShopOperation",
-    "ingots/permission-flags": "DemoShopFlags",
-}
+class BuiltTestCase(unittest.TestCase):
+    """What is built is run, by the commands its author would type."""
 
+    @t.override
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
-class NextStepsTestCase(unittest.TestCase):
-    def test_the_next_steps_of_each_bootstrap_are_told_filled_in(self) -> None:
-        for ref, params in DomainTestCase.PARAMS.items():
-            with self.subTest(ref=ref), tempfile.TemporaryDirectory() as name:
-                plan = make_plan(load(ref), Path(name), params)
-                self.assertTrue(plan.next_steps)
-                text = "\n".join(plan.next_steps)
-                self.assertNotIn("@", text)
-                if ref in STEPS_CLASSES:
-                    self.assertIn(STEPS_CLASSES[ref], text)
+    def build(self, ref: str, params: dict[str, str]) -> str:
+        """Builds into the root; the next steps told."""
+        plan = make_plan(load(ref), self.root, params)
+        apply_plan(plan)
+        return "\n".join(plan.next_steps)
 
-    def test_the_class_the_steps_name_is_the_one_built(self) -> None:
-        for ref, class_name in STEPS_CLASSES.items():
-            with self.subTest(ref=ref), built(ref, DomainTestCase.PARAMS[ref]) as out:
-                sources = "".join(p.read_text() for p in out.rglob("*.py"))
-                self.assertIn(f"class {class_name}", sources)
-
-    def test_a_project_tells_how_to_run_it(self) -> None:
-        cases: tuple[tuple[dict[str, str], str], ...] = (
-            ({"name": "demo-shop", "parent": "x.y"}, "python -m x.y.demo_shop"),
-            ({}, "python ."),
+    def run_python(self, command: str, code: int = 0, **env: str) -> str:
+        done = subprocess.run(
+            [sys.executable, *shlex.split(command)],
+            cwd=self.root,
+            env={**os.environ, **env},
+            capture_output=True,
+            text=True,
         )
-        for params, command in cases:
-            with self.subTest(params=params), tempfile.TemporaryDirectory() as name:
-                plan = make_plan(load("ingots/project"), Path(name), params)
-                self.assertIn(command, "\n".join(plan.next_steps))
+        self.assertEqual(done.returncode, code, done.stderr)
+        return done.stdout + done.stderr
 
+    def list_files(self) -> set[str]:
+        paths = (path for path in self.root.rglob("*") if path.is_file())
+        return {str(path.relative_to(self.root)) for path in paths}
 
-class ProjectTestCase(unittest.TestCase):
-    def test_a_package_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
-        params = {"name": "demo-shop", "parent": "ingot_auth.sessions"}
-        with built("ingots/project", params) as out:
-            package = out / "ingot_auth/sessions/demo_shop"
-            for name in ("project.py", "__main__.py"):
-                self.assertTrue((package / name).is_file(), name)
-            test = out / "tests/sessions/demo_shop/test_project.py"
-            self.assertIn(
-                "from ingot_auth.sessions.demo_shop import DemoShopProject",
-                test.read_text(),
-            )
+    def test_the_parts_built_into_one_repository_pass_their_tests(self) -> None:
+        steps = {ref: self.build(ref, params) for ref, params in BUILDS.items()}
+        self.assertEqual(
+            self.list_files(),
+            {
+                "shop/demo_shop/__init__.py",
+                "shop/demo_shop/__main__.py",
+                "shop/demo_shop/logging.py",
+                "shop/demo_shop/project.py",
+                "shop/demo_shop/settings.py",
+                "shop/orders/__init__.py",
+                "shop/orders/order_book.py",
+                "shop/orders/permissions.py",
+                "shop/orders/place_order.py",
+                "shop/orders/redis_cache.py",
+                "shop/cli/report.py",
+                # they mirror the package without its root
+                "tests/demo_shop/__init__.py",
+                "tests/demo_shop/test_project.py",
+                "tests/orders/__init__.py",
+                "tests/orders/test_order_book.py",
+                "tests/orders/test_orders.py",
+                "tests/orders/test_permissions.py",
+                "tests/orders/test_place_order.py",
+                "tests/orders/test_redis_cache.py",
+                "tests/orders/test_sign_in.py",
+                "tests/cli/test_report.py",
+            },
+        )
+        # what the next steps ask for, and the class each names is the one built
+        for ref, text in steps.items():
+            for cls in re.findall(r"= \w+\((\w+)\)$", text, re.M):
+                sources = "".join(p.read_text() for p in self.root.rglob("*.py"))
+                self.assertIn(f"class {cls}(", sources, ref)
+        for folder in ("shop", "shop/cli", "tests", "tests/cli"):
+            (self.root / folder / "__init__.py").touch()
+        ran = self.run_python("-m unittest discover -s tests -t . -v")
+        for path in self.root.rglob("test_*.py"):
+            self.assertIn(f"{path.parent.name}.{path.stem}.", ran)
 
-    def test_the_tests_of_sibling_projects_do_not_meet(self) -> None:
-        for name in ("shop", "store"):
-            with built("ingots/project", {"name": name, "parent": "a"}) as out:
-                self.assertTrue((out / f"tests/{name}/test_project.py").is_file())
-
-    def test_a_package_imports_relatively(self) -> None:
-        with built("ingots/project", {"name": "demo-shop"}) as out:
-            package = out / "demo_shop"
-            self.assertIn(
-                "from .project import DemoShopProject",
-                (package / "__init__.py").read_text(),
-            )
-            self.assertIn(
-                "from .project import DemoShopProject",
-                (package / "__main__.py").read_text(),
-            )
-            self.assertIn(
-                "from .logging import DemoShopLoggingUnit",
-                (package / "project.py").read_text(),
-            )
-            self.assertIn(
-                "from .project import DemoShopProject",
-                (package / "logging.py").read_text(),
-            )
-
-    def test_without_a_name_the_application_is_flat(self) -> None:
-        with built("ingots/project", {}) as out:
-            for name in (
-                "project.py",
+    def test_a_project_with_no_name_is_a_flat_application(self) -> None:
+        steps = self.build("ingots/project", {})
+        self.assertEqual(
+            self.list_files(),
+            {
                 "__main__.py",
+                "project.py",
+                "extensions/__init__.py",
+                "extensions/logging.py",
                 "extensions/settings.py",
-            ):
-                self.assertTrue((out / name).is_file(), name)
-            self.assertFalse((out / "__init__.py").exists())
-            project = (out / "project.py").read_text()
-            self.assertIn('env_configs_prefix = "APP"', project)
-            self.assertIn("from extensions.logging import AppLoggingUnit", project)
-            self.assertIn(
-                "from project import AppProject", (out / "__main__.py").read_text()
-            )
-
-    def test_the_generated_files_are_valid_and_formatted(self) -> None:
-        cases: tuple[dict[str, str], ...] = (
-            {},
-            {"name": "shop"},
-            {"name": "demo-shop", "parent": "ingot_auth.sessions"},
+                "tests/__init__.py",
+                "tests/test_project.py",
+            },
         )
-        for params in cases:
-            with self.subTest(params=params), built("ingots/project", params) as out:
+        self.run_python("-m unittest discover -s tests -t .")
+        self.assertIn("    python .\n", steps)
+        shown = self.run_python(". settings list", APP_LOGGING_APP_LEVEL="ERROR")
+        self.assertRegex(shown, "LOGGING_APP_LEVEL = ERROR")
+        self.run_python(". --config IS_STRICT_CONFIGS=x settings list", code=1)
+        (self.root / "show.py").write_text(
+            "from project import AppProject\n"
+            "project = AppProject()\n"
+            "print(*project.logging.build_loggers())\n"
+        )
+        loggers = self.run_python("show.py")
+        self.assertLessEqual({"extensions", "project"}, set(loggers.split()))
+
+    def test_a_named_project_is_a_package_run_by_its_path(self) -> None:
+        steps = self.build("ingots/project", BUILDS["ingots/project"])
+        self.assertIn("    python -m shop.demo_shop\n", steps)
+        shown = self.run_python(
+            "-m shop.demo_shop settings list", INGOT_DEMO_SHOP_LOGGING_LEVEL="ERROR"
+        )
+        self.assertRegex(shown, "DEMO_SHOP_LOGGING_LEVEL = ERROR")
+
+    def test_the_project_is_imported_for_its_types_from_where_it_is(self) -> None:
+        # under TYPE_CHECKING: running it does not tell
+        for params, path, imported in (
+            ({}, "extensions/logging.py", "from project import AppProject"),
+            ({"name": "shop"}, "shop/logging.py", "from .project import ShopProject"),
+        ):
+            with self.subTest(path), built("ingots/project", params) as out:
+                self.assertIn(f"    {imported}\n", (out / path).read_text())
+
+    def test_a_test_case_with_no_package_to_mirror_goes_to_the_tests(self) -> None:
+        params = {"name": "shop", "project": "shop.project.ShopProject"}
+        for parent in ({}, {"parent": "shop"}):
+            with (
+                self.subTest(parent),
+                built("ingots/test-case", {**params, **parent}) as out,
+            ):
+                self.assertTrue((out / "tests/test_shop.py").is_file())
+
+
+class ToldAndFormattedTestCase(unittest.TestCase):
+    def test_the_next_steps_are_told_filled_in(self) -> None:
+        for ref, params in BUILDS.items():
+            with self.subTest(ref):
+                steps = make_plan(load(ref), Path("nowhere"), params).next_steps
+                self.assertTrue(steps)
+                self.assertNotRegex("\n".join(steps), r"@[A-Z_]+@")
+
+    def test_the_files_built_are_formatted(self) -> None:
+        cases = [*BUILDS.items(), ("ingots/project", {})]
+        # a name of one word and a short parent wrap the lines otherwise
+        cases += [
+            (ref, {**params, "name": "shop", "parent": "ingot_shop"})
+            for ref, params in BUILDS.items()
+        ]
+        for ref, params in cases:
+            with self.subTest(ref=ref, params=params), built(ref, params) as out:
                 for path in sorted(out.rglob("*.py")):
                     text = path.read_text()
-                    compile(text, str(path), "exec")
                     for number, line in enumerate(text.splitlines(), 1):
                         self.assertLessEqual(len(line), 88, f"{path.name}:{number}")
                     if black is not None:
                         formatted = black.format_str(text, mode=black.Mode())
                         self.assertEqual(text, formatted, path.name)
 
-    def test_a_parent_needs_a_name(self) -> None:
-        with self.assertRaisesRegex(BootstrapError, "needs a `name`"):
-            with built("ingots/project", {"parent": "ingot_auth"}):
-                pass
 
-    def test_a_name_that_cannot_be_a_package_is_refused(self) -> None:
-        for name in ("for", "ingots", "class"):
-            with self.subTest(name=name):
-                with self.assertRaisesRegex(BootstrapError, "no name for a package"):
-                    with built("ingots/project", {"name": name}):
-                        pass
+class RefusedTestCase(unittest.TestCase):
+    def assertRefused(
+        self, ref: str, error: type[BootstrapError], told: str, **params: str
+    ) -> None:
+        with (
+            self.subTest(ref=ref, params=params),
+            self.assertRaisesRegex(error, told),
+            built(ref, params),
+        ):
+            pass
 
+    def test_a_part_needs_the_package_it_goes_into(self) -> None:
+        for ref in BUILDS.keys() - {"ingots/project", "ingots/test-case"}:
+            self.assertRefused(ref, MissingParamsError, "parent", name="shop")
+            for parent in ("Shop", "a..b", "a/b"):
+                self.assertRefused(
+                    ref, InvalidParamError, "parent", name="shop", parent=parent
+                )
 
-@dataclass(frozen=True)
-class Module:
-    ref: str
-    name: str
-    parent: str
-    files: tuple[str, ...]
-    test: str
-    imports: str
+    def test_a_project_in_a_package_needs_a_name_of_one(self) -> None:
+        ref = "ingots/project"
+        self.assertRefused(ref, BootstrapError, "needs a `name`", parent="shop")
+        for name in ("for", "ingots"):  # a keyword, a package it would shadow
+            self.assertRefused(ref, BootstrapError, "no name for a package", name=name)
 
-
-MODULES = (
-    Module(
-        "ingots/unit",
-        "demo-shop",
-        "ingot_auth.sessions",
-        ("ingot_auth/sessions/demo_shop/__init__.py",),
-        "tests/sessions/demo_shop/test_demo_shop.py",
-        "from ingot_auth.sessions.demo_shop import DemoShopUnit",
-    ),
-    Module(
-        "ingots/entity",
-        "repository",
-        "ingot_shop.storage",
-        ("ingot_shop/storage/repository.py",),
-        "tests/storage/test_repository.py",
-        "from ingot_shop.storage.repository import Repository",
-    ),
-    Module(
-        "ingots/component",
-        "redis-cache",
-        "ingot_shop.storage",
-        ("ingot_shop/storage/redis_cache.py",),
-        "tests/storage/test_redis_cache.py",
-        "from ingot_shop.storage.redis_cache import RedisCache",
-    ),
-    Module(
-        "ingots/operation",
-        "place-order",
-        "ingot_shop.orders",
-        ("ingot_shop/orders/place_order.py",),
-        "tests/orders/test_place_order.py",
-        "from ingot_shop.orders.place_order import",
-    ),
-    Module(
-        "ingots/command",
-        "shop",
-        "ingot_shop.cli",
-        ("ingot_shop/cli/shop.py",),
-        "tests/cli/test_shop.py",
-        "from ingot_shop.cli.shop import",
-    ),
-    Module(
-        "ingots/permission-flags",
-        "shop",
-        "ingot_shop.orders",
-        ("ingot_shop/orders/permissions.py",),
-        "tests/orders/test_permissions.py",
-        "from ingot_shop.orders.permissions import ShopFlags",
-    ),
-)
-
-
-class ModulesTestCase(unittest.TestCase):
-    def test_a_module_goes_into_its_parent_and_the_test_mirrors_it(self) -> None:
-        for module in MODULES:
-            params = {"name": module.name, "parent": module.parent}
-            with self.subTest(ref=module.ref), built(module.ref, params) as out:
-                for file in module.files:
-                    self.assertTrue((out / file).is_file(), file)
-                test = (out / module.test).read_text()
-                self.assertIn(module.imports, test)
-
-    def test_a_parent_is_required(self) -> None:
-        for module in MODULES:
-            with self.subTest(ref=module.ref):
-                with self.assertRaisesRegex(MissingParamsError, "parent"):
-                    with built(module.ref, {"name": module.name}):
-                        pass
-
-    def test_a_parent_that_is_no_package_path_is_refused(self) -> None:
-        for module in MODULES:
-            for parent in ("Ingot", "a..b", "a/b"):
-                params = {"name": module.name, "parent": parent}
-                with self.subTest(ref=module.ref, parent=parent):
-                    with self.assertRaises(InvalidParamError):
-                        with built(module.ref, params):
-                            pass
-
-    def test_the_generated_files_are_valid_and_formatted(self) -> None:
-        for module in MODULES:
-            assert_generated_files_are_formatted(self, module.ref, NAMES[:2])
-
-
-class TestCaseBootstrapTestCase(unittest.TestCase):
-    PROJECT = "ingot_shop.project.ShopProject"
-
-    def test_the_test_goes_into_the_tests_mirroring_its_parent(self) -> None:
-        params = {
-            "name": "shop",
-            "parent": "ingot_shop.orders",
-            "project": self.PROJECT,
-        }
-        with built("ingots/test-case", params) as out:
-            test = out / "tests/orders/test_shop.py"
-            self.assertIn(
-                "from ingot_shop.project import ShopProject", test.read_text()
-            )
-            self.assertIn("class ShopTestCase(ProjectTestCase)", test.read_text())
-
-    def test_without_a_parent_the_test_is_at_the_root_of_the_tests(self) -> None:
-        params = {"name": "shop", "project": self.PROJECT}
-        with built("ingots/test-case", params) as out:
-            self.assertTrue((out / "tests/test_shop.py").is_file())
-
-    def test_a_parent_of_one_part_is_the_root_of_the_tests(self) -> None:
-        params = {"name": "shop", "parent": "x", "project": self.PROJECT}
-        with built("ingots/test-case", params) as out:
-            self.assertTrue((out / "tests/test_shop.py").is_file())
-
-    def test_the_generated_files_are_valid_and_formatted(self) -> None:
-        cases = tuple({**case, "project": self.PROJECT} for case in NAMES[:2])
-        assert_generated_files_are_formatted(self, "ingots/test-case", cases)
-
-    def test_a_project_that_is_a_module_is_refused(self) -> None:
-        for project in ("ingot_shop.project", "ShopProject"):
-            with self.subTest(project=project):
-                with self.assertRaises(BootstrapError):
-                    with built(
-                        "ingots/test-case", {"name": "shop", "project": project}
-                    ):
-                        pass
-
-
-class GeneratedProjectTestCase(unittest.TestCase):
-    def test_the_tests_of_all_the_bootstraps_built_together_pass(self) -> None:
-        builds = (
-            ("ingots/unit", {"name": "ab", "parent": "x.y"}),
-            ("ingots/project", {"name": "app", "parent": "x"}),
-            ("ingots/entity", {"name": "ent", "parent": "x.y.z"}),
-            ("ingots/component", {"name": "comp", "parent": "x.y.z"}),
-            ("ingots/operation", {"name": "oper", "parent": "x.y.z"}),
-            ("ingots/permission-flags", {"name": "perm", "parent": "x.y.z"}),
-            ("ingots/command", {"name": "cmd", "parent": "x.y.z"}),
-            (
+    def test_a_test_case_needs_the_path_of_a_class(self) -> None:
+        for project in ("shop.project", "ShopProject"):
+            self.assertRefused(
                 "ingots/test-case",
-                {"name": "case", "parent": "x.y.z", "project": "x.app.AppProject"},
-            ),
-        )
-        with tempfile.TemporaryDirectory() as name:
-            root = Path(name)
-            for ref, params in builds:
-                apply_plan(make_plan(load(ref), root, params))
-            # the folders the NEXT_STEPS of the bootstraps ask for
-            for folder in ("x", "x/y", "x/y/z", "tests", "tests/y", "tests/y/z"):
-                (root / folder / "__init__.py").touch()
-            done = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "unittest",
-                    "discover",
-                    "-s",
-                    "tests",
-                    "-t",
-                    ".",
-                ],
-                cwd=root,
-                capture_output=True,
-                text=True,
+                InvalidParamError,
+                "project",
+                name="shop",
+                project=project,
             )
-        self.assertEqual(done.returncode, 0, done.stderr)
-        ran = re.search(r"Ran (\d+) tests?", done.stderr)
-        self.assertIsNotNone(ran, done.stderr)
-        assert ran is not None
-        self.assertGreater(int(ran.group(1)), 0, done.stderr)

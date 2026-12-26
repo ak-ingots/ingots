@@ -1,7 +1,7 @@
 """
-A shop driven from the command line: commands that finish, one that runs
-until stopped, one that ignores stopping, one that fails, and a group with no
-command, left off.
+A shop driven from the command line: commands that finish, a quiet one among
+them, one that runs until stopped, one that ignores stopping, one that fails,
+and a group with no command, left off.
 """
 
 import argparse
@@ -19,6 +19,8 @@ from ingots.puer import Slot
 # what happened during a run: the project is gone when the run returns
 EVENTS: list[str] = []
 PROJECTS: list[weakref.ref["ShopProject"]] = []
+# the CLI arguments of the nodes on the path of a greeting: the root first
+RECEIVED: list[object] = []
 
 
 @dataclass(frozen=True)
@@ -43,9 +45,13 @@ class GreetCommand(BaseCommand):
 
     @t.override
     async def _run(self) -> None:
-        cli = vars(self.project.cli)
-        created = sorted(k for k in cli if k.startswith("_slot_"))
-        EVENTS.append(f"hello {self.cli_args.name}; created: {', '.join(created)}")
+        cli = self.project.cli
+        RECEIVED.extend([cli.cli_args, cli.greetings.cli_args, self.cli_args])
+        EVENTS.append(f"hello {self.cli_args.name}")
+
+
+class WhisperCommand(GreetCommand):
+    cli_is_quiet = True
 
 
 @dataclass(frozen=True)
@@ -57,6 +63,7 @@ class GreetingsUnit(CommandsUnit):
     cli_description = "GreetingsUnit."
     cli_args: GreetingsArgs
     greet = Slot(GreetCommand)
+    whisper = Slot(WhisperCommand)
 
     @t.override
     @classmethod
@@ -89,13 +96,16 @@ class ServeCommand(BaseCommand):
 
 
 class StubbornCommand(BaseCommand):
-    """Ignores stopping: the runner has to cancel it."""
+    """
+    Ignores stopping: the runner has to cancel it, before it ends by itself,
+    sooner than the graceful timeout by default.
+    """
 
     @t.override
     async def _run(self) -> None:
         asyncio.get_running_loop().call_soon(os.kill, os.getpid(), signal.SIGTERM)
         try:
-            await asyncio.sleep(3600)
+            await asyncio.sleep(2)
         except asyncio.CancelledError:
             EVENTS.append("cancelled")
             raise

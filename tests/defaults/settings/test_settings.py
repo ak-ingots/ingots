@@ -1,5 +1,10 @@
+"""The configs of a project: their defaults, applied once, joined, printed."""
+
 import contextlib
 import io
+import os
+import typing as t
+from unittest import mock
 
 from ingots.defaults.cli import CommandRunner
 from ingots.defaults.settings.configs import (
@@ -7,33 +12,18 @@ from ingots.defaults.settings.configs import (
     Configs,
     IntConfig,
     get_config,
-    iter_configs,
 )
 
-from .settings_fixtures import (
-    AppConfigs,
-    AppProject,
-    DbConfigs,
-    HttpConfigs,
-    Mode,
-)
+from .settings_fixtures import AppProject, DbConfigs, Mode
 from tests import TestCase
 
 
-class ConfigsTestCase(TestCase):
-    def test_the_configs_read_their_defaults(self) -> None:
-        project = AppProject()
-        configs = project.settings.configs
-        self.assertIsInstance(configs, AppConfigs)
-        self.assertEqual(configs.HTTP_PORT, 8080)
-        self.assertEqual(configs.DB_MODE, Mode.SAFE)
-        self.assertFalse(configs.IS_PRINT_CONFIGS)
-
+class ApplyTestCase(TestCase):
     def test_applying_sets_the_values_of_this_project_only(self) -> None:
         project, other = AppProject(), AppProject()
         project.settings.configs.apply({"HTTP_PORT": 9090})
         self.assertEqual(project.settings.configs.HTTP_PORT, 9090)
-        self.assertEqual(project.settings.configs.DB_NAME, "app")
+        self.assertEqual(project.settings.configs.DB_MODE, Mode.SAFE)
         self.assertEqual(other.settings.configs.HTTP_PORT, 8080)
 
     def test_the_values_are_applied_once(self) -> None:
@@ -49,98 +39,19 @@ class ConfigsTestCase(TestCase):
         configs = project.settings.configs
         with self.assertRaisesRegex(KeyError, "no config 'HTTP_PROT'"):
             configs.apply({"HTTP_PORT": 9090, "HTTP_PROT": 9090})
-        with self.assertRaisesRegex(TypeError, "HTTP_PORT: '9090' is not an int"):
-            configs.apply({"HTTP_PORT": "9090"})
+        with self.assertRaisesRegex(TypeError, "DB_NAME: 1 is not a str"):
+            configs.apply({"HTTP_PORT": 9090, "DB_NAME": 1})
         self.assertEqual(configs.HTTP_PORT, 8080)
         configs.apply({"HTTP_PORT": 9090})
         self.assertEqual(configs.HTTP_PORT, 9090)
 
     def test_a_config_cannot_be_assigned(self) -> None:
         project = AppProject()
-        configs = project.settings.configs
         with self.assertRaisesRegex(AttributeError, "HTTP_PORT is read-only"):
-            configs.HTTP_PORT = 9090  # type: ignore[assignment]
-
-    def test_a_config_is_found_by_name(self) -> None:
-        self.assertIs(get_config(AppConfigs, "HTTP_PORT"), HttpConfigs.HTTP_PORT)
-        with self.assertRaisesRegex(KeyError, "no config 'apply'"):
-            get_config(AppConfigs, "apply")
-
-    def test_the_configs_are_listed_by_name_with_overrides(self) -> None:
-        configs = list(iter_configs(AppConfigs))
-        self.assertEqual(
-            [config.name for config in configs],
-            [
-                "DB_MODE",
-                "DB_NAME",
-                "HTTP_BIND",
-                "HTTP_PORT",
-                "HTTP_TOKEN",
-                "IS_CONFIGURE_LOGGING",
-                "IS_PRINT_CONFIGS",
-                "IS_STRICT_CONFIGS",
-                "LOGGING_DEFAULT_FORMAT",
-                "LOGGING_DISABLE_EXISTING_LOGGERS",
-                "LOGGING_ENABLE_ROOT_LOGGER",
-                "LOGGING_INGOTS_FORMAT",
-                "LOGGING_INGOTS_LEVEL",
-                "LOGGING_ROOT_LOGGER_LEVEL",
-            ],
-        )
-        self.assertIs(configs[6], HttpConfigs.IS_PRINT_CONFIGS)
-        self.assertIsNot(configs[6], Configs.IS_PRINT_CONFIGS)
+            project.settings.configs.HTTP_PORT = 9090  # type: ignore[assignment]
 
 
-class SettingsTestCase(TestCase):
-    def run_project(self, project_cls: type[AppProject], *argv: str) -> str:
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            self.assertEqual(CommandRunner(project_cls, argv).run(), 0)
-        return out.getvalue()
-
-    def test_configuring_applies_the_overrides_and_prints_them(self) -> None:
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            out = self.run_project(
-                AppProject,
-                *("--config", "IS_PRINT_CONFIGS=on", "--config", "HTTP_PORT=9090"),
-                *("--config", "DB_MODE=FAST", "settings", "list"),
-            )
-        # on configuring, a diagnostic; then by the command, its result
-        # the logs of the run follow on the standard error
-        self.assertEqual(err.getvalue()[: len(PRINTED)], PRINTED)
-        self.assertEqual(out, PRINTED)
-
-    def test_the_configs_are_printed_only_when_asked(self) -> None:
-        self.assertEqual(
-            self.run_project(AppProject, "settings", "list"),
-            PRINTED.replace("9090", "8080")
-            .replace("FAST", "SAFE")
-            .replace("PRINT_CONFIGS = True", "PRINT_CONFIGS = False"),
-        )
-
-
-PRINTED = f"""\
-Configs:
-DB_MODE = Mode.FAST
-DB_NAME = app
-HTTP_BIND = ('localhost', 8080)
-HTTP_PORT = 9090
-HTTP_TOKEN = ***
-IS_CONFIGURE_LOGGING = True
-IS_PRINT_CONFIGS = True
-IS_STRICT_CONFIGS = False
-LOGGING_DEFAULT_FORMAT = {Configs.LOGGING_DEFAULT_FORMAT.default}
-LOGGING_DISABLE_EXISTING_LOGGERS = False
-LOGGING_ENABLE_ROOT_LOGGER = False
-LOGGING_INGOTS_FORMAT = {Configs.LOGGING_INGOTS_FORMAT.default}
-LOGGING_INGOTS_LEVEL = INFO
-LOGGING_ROOT_LOGGER_LEVEL = INFO
-------------
-"""
-
-
-class CheckConfigsTestCase(TestCase):
+class JoinedConfigsTestCase(TestCase):
     def test_unrelated_configs_of_one_name_clash(self) -> None:
         class OneConfigs(Configs):
             TIMEOUT = IntConfig(1)
@@ -165,17 +76,14 @@ class CheckConfigsTestCase(TestCase):
 
         self.assertEqual(get_config(LaterConfigs, "TIMEOUT").default, 3)
 
-    def test_an_override_of_a_common_ancestor_does_not_clash(self) -> None:
-        class QuietConfigs(Configs):
-            IS_PRINT_CONFIGS = BoolConfig(False)
+    def test_an_override_of_a_common_ancestor_wins(self) -> None:
+        class LoudConfigs(Configs):
+            IS_PRINT_CONFIGS = BoolConfig(True)
 
-        class JoinedConfigs(QuietConfigs, DbConfigs):
+        class JoinedConfigs(DbConfigs, LoudConfigs):
             pass
 
-        self.assertIs(
-            get_config(JoinedConfigs, "IS_PRINT_CONFIGS"),
-            QuietConfigs.IS_PRINT_CONFIGS,
-        )
+        self.assertTrue(get_config(JoinedConfigs, "IS_PRINT_CONFIGS").default)
 
     def test_two_overrides_of_one_config_clash(self) -> None:
         class QuietConfigs(Configs):
@@ -188,3 +96,54 @@ class CheckConfigsTestCase(TestCase):
 
             class JoinedConfigs(QuietConfigs, LoudConfigs):
                 pass
+
+
+class PrintTestCase(TestCase):
+    @t.override
+    def setUp(self) -> None:
+        self.enterContext(mock.patch.dict(os.environ, clear=True))
+
+    def list_configs(self, *argv: str) -> tuple[str, str]:
+        """What ``settings list`` prints, and what is told on the way."""
+        with (
+            contextlib.redirect_stdout(io.StringIO()) as out,
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            code = CommandRunner(AppProject, [*argv, "settings", "list"]).run()
+        self.assertEqual(code, 0)
+        return out.getvalue(), err.getvalue()
+
+    def test_the_configs_are_printed_on_demand_the_secrets_masked(self) -> None:
+        out, err = self.list_configs()
+        self.assertEqual(out, PRINTED)
+        self.assertNotIn("Configs:", err)
+
+    def test_the_configs_are_printed_on_configuring_when_asked(self) -> None:
+        options = ("--config", "IS_PRINT_CONFIGS=on", "--config", "DB_MODE=FAST")
+        out, err = self.list_configs(*options)
+        printed = PRINTED.replace("Mode.SAFE", "Mode.FAST").replace(
+            "IS_PRINT_CONFIGS = False", "IS_PRINT_CONFIGS = True"
+        )
+        self.assertEqual(out, printed)
+        # a diagnostic, the logs of the run after it
+        self.assertTrue(err.startswith(printed), err)
+
+
+PRINTED = f"""\
+Configs:
+DB_MODE = Mode.SAFE
+DB_NAME = app
+HTTP_BIND = ('localhost', 8080)
+HTTP_PORT = 8080
+HTTP_TOKEN = ***
+IS_CONFIGURE_LOGGING = True
+IS_PRINT_CONFIGS = False
+IS_STRICT_CONFIGS = False
+LOGGING_DEFAULT_FORMAT = {Configs.LOGGING_DEFAULT_FORMAT.default}
+LOGGING_DISABLE_EXISTING_LOGGERS = False
+LOGGING_ENABLE_ROOT_LOGGER = False
+LOGGING_INGOTS_FORMAT = {Configs.LOGGING_INGOTS_FORMAT.default}
+LOGGING_INGOTS_LEVEL = INFO
+LOGGING_ROOT_LOGGER_LEVEL = INFO
+------------
+"""
