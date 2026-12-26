@@ -4,6 +4,7 @@ __all__ = ("BashCompletion", "CompletionKind", "CompletionTarget")
 
 import argparse
 import enum
+import hashlib
 import os
 import re
 import shlex
@@ -226,9 +227,11 @@ class BashCompletion:
         self._project_cls = project_cls
         self._runner_cls = runner_cls
         self._target = target
-        # the prefix keeps it off the functions of other tools
+        # the prefix keeps it off the functions of other tools, the digest off
+        # that of another program: my-shop and my_shop read alike
         name = re.sub(r"\W", "_", target.name)
-        self._function = f"_ingots_{target.kind.value}_{name}_complete"
+        digest = hashlib.sha256(os.fsencode(target.name)).hexdigest()[:8]
+        self._function = f"_ingots_{target.kind.value}_{name}_{digest}_complete"
 
     def build(self) -> str:
         """The script, sourced by bash."""

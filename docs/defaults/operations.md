@@ -65,10 +65,10 @@ receipt = await project.operations.run(
   the uid, tying the logs of the client and of the server, or creates a new
   one with `create_run_uid()`, random unless a subclass of the unit decides
   otherwise.
-- `operations.run()` hands the operation to `operations.runner`, which a
-  subclass of the unit replaces in its slot. The runner binds the uid of the
-  run, with the uid of the caller, to the log context: `operation_run_uid`
-  and `operation_caller_uid` are in every log record of the run.
+- `operations.run()` hands the operation to `operations.runner`, the same flow
+  for every run, its methods final. The runner binds the uid of the run, with
+  the uid of the caller, to the log context: `operation_run_uid` and
+  `operation_caller_uid` are in every log record of the run.
 - An operation runs another through `operations.run()` too, passing its
   `metadata` on: a chain of operations is one run, under one uid, and each
   operation of it is checked for the caller. An operation running another for someone

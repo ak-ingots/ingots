@@ -29,6 +29,12 @@ class Failing(LoadClient["PerfProject", "FailingGroup"]):
                     await asyncio.sleep(0)
             case "a crash":
                 raise RuntimeError("a mistake of the scenario")
+            case "a timeout":
+                raise TimeoutError("no answer of the login")
+            case "chatter":  # more than a pipe holds
+                print("x" * 200_000, flush=True)
+                async with self.measure("chat"):
+                    await asyncio.sleep(0.01)
             case "silence":
                 await asyncio.sleep(0)
             case "hanging":

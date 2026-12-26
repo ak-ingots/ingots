@@ -149,8 +149,14 @@ class ConfigTestCase(TestCase):
         )
         self.assert_rejects(config, ValueError, "[oops")
         self.assert_rejects(
-            config, TypeError, '["example.org"]', '[80, "example.org"]', 80
+            config,
+            TypeError,
+            '["example.org"]',
+            '[80, "example.org"]',
+            '["example.org", true]',
+            80,
         )
+        self.assert_converts(TupleConfig((False, 1)), ("[true, 2]", (True, 2)))
 
     def test_list(self) -> None:
         config = ListConfig(int, (1, 2, 4))

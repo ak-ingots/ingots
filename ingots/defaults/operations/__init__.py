@@ -50,8 +50,8 @@ class OperationsUnit(Unit):
     in the units of their domains. :meth:`run` runs them with ``runner``,
     :meth:`run_all_in_group` several of them as a whole,
     :meth:`run_each_in_group` several each on its own,
-    ``checker`` lets their callers run them; a subclass of either in its
-    slot changes how.
+    ``checker`` lets their callers run them; a subclass of it in its slot
+    decides otherwise. The flow of a run is one, the runner's methods final.
     """
 
     checker = Slot(PermissionsChecker)

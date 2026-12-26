@@ -5,6 +5,7 @@ import configparser
 import io
 import os
 import pathlib
+import signal
 import sys
 import tempfile
 import time
@@ -161,6 +162,35 @@ class LoadTestCase(PerfTestCase):
         self.assertEqual({call.action for call in part.calls}, {"echo"})
         self.assertGreater(part.cpu, 0.0)
         self.assertLess(part.cpu, time.process_time() - cpu)
+
+    def test_a_timeout_of_a_client_fails_the_load(self) -> None:
+        # not taken for the end of the window
+        code, _, err = self.run_perf(
+            "failing",
+            "point",
+            "--groups",
+            "1",
+            given=("--config=FAILING_BY=a timeout",),
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("a process of the load failed", err)
+
+    def test_clients_printing_a_lot_do_not_block_the_point(self) -> None:
+        def give_up(*_: object) -> None:
+            for _signal in range(2):  # the second cancels the command
+                signal.raise_signal(signal.SIGINT)
+
+        self.addCleanup(signal.signal, signal.SIGALRM, signal.getsignal(signal.SIGALRM))
+        signal.signal(signal.SIGALRM, give_up)
+        self.addCleanup(signal.alarm, 0)
+        signal.alarm(20)
+        code, _, err = self.run_perf(
+            *("failing", "point", "--groups", "1"),
+            given=("--config=FAILING_BY=chatter",),
+            PERF_RUN="c1",
+        )
+        self.assertEqual(code, 0, err)
+        self.assertGreater(int(self.read_report("failing", "c1")["chat", "calls"]), 0)
 
     def test_a_window_over_before_the_clients_start(self) -> None:
         recorder = Recorder(time.time() - 2, time.time() - 1)

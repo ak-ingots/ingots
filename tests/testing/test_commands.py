@@ -76,7 +76,9 @@ class RunTestsTestCase(TestCase):
         with self.assertNoLogs("ingots.puer.runner"):
             code, _ = self.run_tests()
         self.assertEqual(code, 0)
-        self.assertCountEqual(self.list_seen(), ["game", "second", "erring", "failing"])
+        self.assertCountEqual(
+            self.list_seen(), ["game", "second", "known bug", "erring", "failing"]
+        )
 
     def test_a_failed_run_fails_the_command_by_its_count(self) -> None:
         with self.assertLogs("ingots.puer.runner", "ERROR") as logs:
@@ -84,7 +86,7 @@ class RunTestsTestCase(TestCase):
         self.assertEqual(code, 1)
         [record] = logs.records
         self.assertEqual(
-            record.getMessage(), "the workflow failed: 2 of 4 tests failed"
+            record.getMessage(), "the workflow failed: 2 of 5 tests failed"
         )
         self.assertIsNone(record.exc_info)
         self.assertIn("FAIL: test_fails_when_asked", err)
@@ -99,13 +101,34 @@ class RunTestsTestCase(TestCase):
             (("test_play.PlayScenario.test_the_second",), ["second"]),
             (("-k", "second", "-k", "fails"), ["failing", "second"]),
             (("-k", "*test_the_*"), ["game", "second"]),
-            (("-k", "test_play.Play*"), []),  # with a star, the whole name
         ):
             with self.subTest(options):
                 self.play.SEEN.clear()
                 code, _ = self.run_tests(*options)
                 self.assertEqual(code, 0)
                 self.assertEqual(self.list_seen(), seen)
+
+    def test_a_run_of_no_test_fails(self) -> None:
+        for options in (
+            ("-k", "sceond"),
+            ("-k", "test_play.Play*"),  # with a star, the whole name
+        ):
+            with (
+                self.subTest(options),
+                self.assertLogs("ingots.puer.runner", "ERROR") as logs,
+            ):
+                self.assertEqual(self.run_tests(*options)[0], 1)
+                self.assertEqual(
+                    logs.records[0].getMessage(), "the workflow failed: no test ran"
+                )
+
+    def test_a_known_bug_gone_is_told_as_a_failure(self) -> None:
+        with self.assertLogs("ingots.puer.runner", "ERROR") as logs:
+            code, _ = self.run_tests(given=("--config", "PLAY_NAME=surprise"))
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            logs.records[0].getMessage(), "the workflow failed: 1 of 5 tests failed"
+        )
 
     def test_each_test_is_printed_as_it_runs_when_asked(self) -> None:
         self.assertNotIn("test_the_second", self.run_tests()[1])

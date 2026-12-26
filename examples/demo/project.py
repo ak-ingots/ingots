@@ -11,6 +11,7 @@ from ingots.defaults import Project
 from ingots.puer import Component, Slot, Unit
 
 from extensions.cli import DemoCliUnit
+from extensions.logging import DemoLoggingUnit
 from extensions.settings import DemoSettingsUnit
 
 logger = logging.getLogger(__name__)
@@ -51,5 +52,6 @@ class GreetingsUnit(Unit):
 class DemoProject(Project):
     env_configs_prefix = "DEMO"
     settings = Slot(DemoSettingsUnit)
+    logging = Slot(DemoLoggingUnit)
     greetings = Slot(GreetingsUnit)
     cli = Slot(DemoCliUnit)

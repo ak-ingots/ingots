@@ -48,7 +48,6 @@ class DemoTestCase(TestCase):
         clock = subprocess.Popen(
             [
                 *(sys.executable, "manage.py", "--config=DEMO_TICK=0.01"),
-                "--config=LOGGING_ENABLE_ROOT_LOGGER=on",
                 *("components", "run-forever", "--component=greetings.clock"),
             ],
             stdout=subprocess.DEVNULL,

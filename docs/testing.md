@@ -92,8 +92,8 @@ $ GAME_TEST_GRPC_DEFAULT_PORT=50061 python -m scenarios testing run -k sign_up -
 
 - `testing run` takes the options of unittest: the tests by their names,
   `test_play.PlayScenario`, relative to the package; `-k` patterns; `-v`;
-  `--failfast`. A failed run exits with 1, the count of the failures
-  logged, no traceback: unittest told them above.
+  `--failfast`. A failed run, or one that found no test, exits with 1, the
+  count of the failures logged, no traceback: unittest told them above.
 - The tests run in a thread of their own: each test case runs its own
   event loop, not the one of the command.
 - A fixture of a `TestingProject` outside its command raises

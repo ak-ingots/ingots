@@ -102,8 +102,11 @@ class RunTestsCommand(BaseCommand):
             result = await asyncio.to_thread(self._run_tests)
         finally:
             del self._runs[project_cls]
-        if not result.wasSuccessful():
-            failed = len(result.failures) + len(result.errors)
+        failed = (
+            len(result.failures) + len(result.errors) + len(result.unexpectedSuccesses)
+        )
+        # a class skipped whole counts no test run, as unittest exits
+        if failed or not (result.testsRun or result.skipped):
             raise TestsFailedError.for_counts(failed, result.testsRun)
 
     def _run_tests(self) -> unittest.TestResult:
