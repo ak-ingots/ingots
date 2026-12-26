@@ -5,7 +5,16 @@ import logging
 import typing as t
 import unittest
 
-from ingots.defaults.operations import OperationPermissionsError, OperationsResults
+from ingots.defaults.operations import (
+    BaseOperation,
+    OperationMetadata,
+    OperationPermissionsError,
+    OperationsResults,
+    OperationsUnit,
+    Permissions,
+    PermissionsChecker,
+)
+from ingots.puer import Slot
 
 from .operations_fixtures import (
     CASHIER,
@@ -161,6 +170,45 @@ class RunEachInGroupTestCase(TestCase, unittest.IsolatedAsyncioTestCase):
                     if record.levelno == logging.WARNING
                 ]
                 self.assertIn(f"<{skipped}>: skipped: OperationPermissions", warning)
+
+    async def test_an_operation_whose_check_fails_does_not_run_alone(self) -> None:
+        class RemoteChecker(PermissionsChecker):
+            """Asks a service, gone by the check of the first operation."""
+
+            @t.override
+            async def _is_allowed(
+                self,
+                operation_cls: type[BaseOperation[t.Any, t.Any]],
+                required: Permissions,
+                metadata: OperationMetadata,
+            ) -> bool:
+                if operation_cls is PayOperation:
+                    raise ConnectionError("no permissions service")
+                return True
+
+        class RemoteOperationsUnit(OperationsUnit):
+            checker = Slot(RemoteChecker)
+
+        class RemoteProject(ShopProject):
+            operations = Slot(RemoteOperationsUnit)
+
+        project = RemoteProject()
+        with self.assertLogs(LOGGER, "DEBUG") as logs:
+            await project.operations.run_each_in_group(
+                project.shop.checks,
+                PayParameters(5),
+                project.operations.create_metadata(caller=READER),
+            )
+        steps = [record.getMessage() for record in logs.records]
+        self.assertTrue(any("<LimitOperation>: done" in step for step in steps), steps)
+        self.assertFalse(any("PayOperation>: started" in step for step in steps))
+        [warning] = [item for item in logs.records if item.levelno == logging.WARNING]
+        self.assertEqual(
+            warning.getMessage(),
+            "<PayOperation>: skipped, its check failed: "
+            "ConnectionError('no permissions service')",
+        )
+        self.assertIsNotNone(warning.exc_info)
 
     async def test_the_operations_run_concurrently(self) -> None:
         signalled = asyncio.Event()
