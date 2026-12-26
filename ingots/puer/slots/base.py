@@ -129,6 +129,9 @@ class BaseClassesSlot[EntityType: Entity](BaseSlot[EntityType]):
             *ShopUnit.checks.classes, AppStockOperation
         )
 
+    Inherited from one of several bases, it holds each class each of them
+    holds, or a subclass of it: none is dropped but by a declaration.
+
     The type of its entities is given, never inferred: inferred from
     classes of different bases, it is ``Never``, and the error comes where
     the slot is used. Given, mypy checks each class against it, and the
@@ -148,3 +151,14 @@ class BaseClassesSlot[EntityType: Entity](BaseSlot[EntityType]):
     def __repr__(self) -> str:
         names = ", ".join(cls.__qualname__ for cls in self._classes)
         return f"{type(self).__qualname__}({names})"
+
+    @t.override
+    def _joins(self, base: "BaseSlot[t.Any]") -> bool:
+        """
+        Whether this slot, inherited from one base, stands for ``base`` of
+        another: for each class of ``base`` it holds a subclass.
+        """
+        return all(
+            any(issubclass(own, cls) for own in self._classes)
+            for cls in t.cast(BaseClassesSlot[t.Any], base).classes
+        )

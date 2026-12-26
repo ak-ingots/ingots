@@ -193,8 +193,8 @@ def check_slots(cls: type[SlotsOwner]) -> None:
                 raise TypeError(
                     f"{cls.__qualname__}.{name} = {slot!r} does not extend "
                     f"{base.__qualname__}.{name} = {base_slot!r}: declare "
-                    f"{cls.__qualname__}.{name} with a class extending the classes "
-                    f"of all bases"
+                    f"{cls.__qualname__}.{name} with a slot joining those of "
+                    f"all bases"
                 )
 
 

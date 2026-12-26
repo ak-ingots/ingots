@@ -201,6 +201,17 @@ in production: the order of the bases picks no slot silently. mypy refuses
 it too, unless the bases keep a wider annotation alike, siblings of one
 contract, where the check is the only one to tell.
 
+A slot of several classes, `Factories`, is held to the rule too: for each class
+of the other bases it holds that class or a subclass. Two addons adding to one
+group are joined by the classes of both, a class once:
+
+```python
+class AppShopUnit(AuthShopUnit, StockShopUnit):
+    checks = Factories[BaseOperation[Order, t.Any]](
+        *AuthShopUnit.checks.classes, *StockShopUnit.checks.classes
+    )
+```
+
 ## Lifetime
 
 Entities hold their parents, the project first, through weak references:
