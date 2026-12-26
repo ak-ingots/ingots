@@ -90,8 +90,9 @@ Configuring the settings runs in two phases.
 1. The loaders of `SettingsUnit.LOADERS` collect the overrides of their
    sources: names to data as the source has it, a string or a JSON value.
    They apply in this order, the later winning:
-   - `--configs-file PATH`, an INI file (the options of every section) or a
-     JSON object, repeated for more files;
+   - `--configs-file PATH`, an INI file (the options of every section, each
+     value as it is written, a `%` too) or a JSON object, repeated for more
+     files;
    - the environment variables with the project's prefix,
      `env_configs_prefix`: `INGOT_HTTP_PORT=9090` with the prefix of the
      defaults, `APP_HTTP_PORT=9090` with `env_configs_prefix = "APP"`;
@@ -165,4 +166,5 @@ class YamlSettingsUnit(SettingsUnit):
 ```
 
 `app --configs-file app.yaml` then reads it; a `ValueError` from `parse()`
-is a problem of the file, as for the built-in formats.
+is a problem of the file, as for the built-in formats. Its text is logged:
+name the place, `line 3`, and never quote the file, it may hold a secret.

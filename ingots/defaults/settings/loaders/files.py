@@ -35,17 +35,27 @@ class BaseFormat(Entity):
 class IniFormat(BaseFormat):
     """
     An INI file: the options of every section, the unnamed one included, in
-    the case they are written in. Every value is a string.
+    the case they are written in. Every value is a string, as it is written:
+    ``%`` is a character, nothing is interpolated.
     """
 
     EXTENSIONS = frozenset({".ini"})
 
     @t.override
     def parse(self, text: str) -> dict[str, object]:
-        parser = configparser.ConfigParser(allow_unnamed_section=True)
+        parser = configparser.ConfigParser(
+            allow_unnamed_section=True, interpolation=None
+        )
         parser.optionxform = str  # type: ignore[assignment,method-assign]
         try:
             parser.read_string(text)
+        except configparser.ParsingError as error:
+            # its text quotes the lines, and a line may hold a secret
+            numbers = [str(number) for number, _ in error.errors]
+            raise ValueError(
+                f"not an option nor a section: "
+                f"line{"s" if len(numbers) > 1 else ""} {", ".join(numbers)}"
+            ) from None
         except configparser.Error as error:
             raise ValueError(str(error)) from None
         return {
