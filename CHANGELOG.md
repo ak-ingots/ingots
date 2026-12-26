@@ -5,6 +5,38 @@ are the previous implementation.
 
 <!-- towncrier release notes start -->
 
+## [0.42.0] - 2026-12-26
+### Changed
+- **Breaking:** `TupleConfig` takes no bool for an int, as `IntConfig` and
+  `ListConfig` do: `["localhost", true]` is no port.
+- **Breaking:** `testing run` exits with 1 when no test ran, a slip in `-k` or in
+  a name: it was green. An unexpected success counts among the failed tests.
+- **Breaking:** a class inheriting a `Factories` from several bases fails with a
+  `TypeError` unless the first of them holds the classes of the others: the
+  order of the bases dropped theirs silently, a policy of a change included.
+  Declare the slot from the classes of all: `Factories[...](*First.checks.classes,
+  *Second.checks.classes)`.
+- **Breaking:** a value of an INI file is read as it is written. A single `%` no
+  longer stops the run; `%%` is no longer read as `%`, and `%(NAME)s` is no
+  longer replaced: write `%` once and the value in full.
+
+### Fixed
+- A check of the permissions that fails, the checker's service gone, skips its
+  operation alone in `run_each_in_group()`, logged at `WARNING` with its
+  traceback: it stopped the whole group, all the subscribers of an event.
+- A client of `ingots.perf` raising `TimeoutError` fails the load: it ended it
+  before its time in silence. Clients printing a lot no longer hang `perf point`.
+- Components waiting for each other fail with the `RuntimeError` naming the loop
+  when several of them are awaited at once, `components run-forever`: they hung.
+  A task a component starts while it configures no longer fails with that error
+  when it awaits this component, configured since.
+- Two programs of names alike, `my-shop/manage.py` and `my_shop/manage.py`, each
+  complete by their own completion of bash: the last sourced answered for both.
+
+### Security
+- A malformed line of an INI file is told by its number: the warning and the
+  `ConfigsError` quoted the line, a secret in it included.
+
 ## [0.41.0] - 2026-12-25
 ### Changed
 - The `ingots/project` bootstrap puts the env prefix of a flat application on its own line, `@ENV_CONFIGS_PREFIX@` (a comment in a package); it replaces `@PREFIX_LINE@`, which had its newline inside.
