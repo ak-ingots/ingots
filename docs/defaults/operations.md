@@ -233,8 +233,9 @@ operations independent of each other, the subscribers of an
 await project.operations.run_each_in_group(project.shop.ev_paid, paid, metadata)
 ```
 
-- The caller is checked for each: one it may not run is skipped, logged at
-  `WARNING`; the others run concurrently, each to its end.
+- The caller is checked for each: one it may not run, or whose check fails, a
+  checker asking a service gone for one, is skipped, logged at `WARNING`; the
+  others run concurrently, each to its end.
 - A failure is logged at `WARNING` with its traceback, none raised, as
   `run_safe()` does; nothing comes back. A cancellation goes through.
 

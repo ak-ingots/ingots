@@ -151,12 +151,12 @@ class OperationsRunner(Entity):
     ) -> None:
         """
         Runs the operations ``factories`` creates, ``project.shop.checks``,
-        each on its own: the caller checked for each, one it may not run
-        skipped, the others run concurrently to their end, each with
-        ``parameters``. A refusal and a failure are logged at ``WARNING``,
-        none raised, as :meth:`run_safe` does. For operations independent
-        of each other, the subscribers of an event: a reaction does not
-        depend on the others.
+        each on its own: the caller checked for each, one it may not run,
+        or whose check fails, skipped, the others run concurrently to their
+        end, each with ``parameters``. A refusal and a failure are logged at
+        ``WARNING``, none raised, as :meth:`run_safe` does. For operations
+        independent of each other, the subscribers of an event: a reaction
+        does not depend on the others.
         """
         with RUN_UID.bind(metadata.run_uid), CALLER_UID.bind(metadata.caller.uid):
             checker = self.project.operations.checker
@@ -169,6 +169,14 @@ class OperationsRunner(Entity):
                 except OperationPermissionsError as error:
                     logger.warning(
                         "<%s>: skipped: %r", type(operation).__qualname__, error
+                    )
+                    continue
+                except Exception as error:  # not known to be allowed: not run
+                    logger.warning(
+                        "<%s>: skipped, its check failed: %r",
+                        type(operation).__qualname__,
+                        error,
+                        exc_info=error,
                     )
                     continue
                 permitted.append(operation)
