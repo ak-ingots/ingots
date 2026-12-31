@@ -6,6 +6,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import tomllib
 import typing as t
 import unittest
 from importlib.util import find_spec
@@ -38,10 +39,17 @@ BUILDS: dict[str, dict[str, str]] = {
     },
 }
 
+ADDON = {
+    "name": "ingot-kafka",
+    "description": "Kafka for Ingots",
+    "author": "An Author",
+    "email": "author@example.com",
+}
+
 
 class DomainTestCase(BootstrapContractMixin, unittest.TestCase):
     DOMAIN = "ingots"
-    PARAMS = BUILDS
+    PARAMS = {**BUILDS, "ingots/addon": ADDON}
 
 
 class BuiltTestCase(unittest.TestCase):
@@ -159,6 +167,57 @@ class BuiltTestCase(unittest.TestCase):
         (self.root / "tests/__init__.py").touch()
         self.run_python("-m unittest discover -s tests -t .")
 
+    def test_an_addon_is_a_repository_with_its_project(self) -> None:
+        self.build("ingots/addon", ADDON)
+        self.assertEqual(
+            self.list_files(),
+            {
+                ".github/workflows/ci.yml",
+                ".github/workflows/release.yml",
+                ".gitignore",
+                "CHANGELOG.md",
+                "CLAUDE.md",
+                "LICENSE",
+                "Makefile",
+                "README.md",
+                "changelog.d/+project.added.md",
+                "changelog.d/README.md",
+                "changelog.d/_template.md",
+                "ingot_kafka/__init__.py",
+                "ingot_kafka/__main__.py",
+                "ingot_kafka/logging.py",
+                "ingot_kafka/project.py",
+                "ingot_kafka/py.typed",
+                "ingot_kafka/settings.py",
+                "pyproject.toml",
+                "tests/__init__.py",
+                "tests/test_canary.py",
+                "tests/test_project.py",
+            },
+        )
+        self.run_python("-m unittest tests.test_project")
+        shown = self.run_python(
+            "-m ingot_kafka settings list", INGOT_KAFKA_LOGGING_LEVEL="ERROR"
+        )
+        self.assertRegex(shown, "KAFKA_LOGGING_LEVEL = ERROR")
+        project = tomllib.loads((self.root / "pyproject.toml").read_text())["project"]
+        self.assertEqual(project["name"], "ingot-kafka")
+        self.assertEqual(
+            project["authors"], [{"name": "An Author", "email": "author@example.com"}]
+        )
+        [ingots] = project["dependencies"]
+        self.assertRegex(ingots, r"^ingots>=0\.\d+\.0,<0\.\d+$")
+
+    def test_the_readme_of_an_addon_integrates_it(self) -> None:
+        self.build("ingots/addon", {**ADDON, "class_prefix": "KAFKA"})
+        [code] = re.findall(
+            r"```python\n(.*?)```", (self.root / "README.md").read_text(), re.S
+        )
+        (self.root / "show.py").write_text(f"{code}\nprint(AppProject())\n")
+        self.assertIn("AppProject", self.run_python("show.py"))
+        configs = (self.root / "ingot_kafka/settings.py").read_text()
+        self.assertIn("class KAFKAConfigs(Configs)", configs)
+
     def test_the_project_is_imported_for_its_types_from_where_it_is(self) -> None:
         # under TYPE_CHECKING: running it does not tell
         for params, path, imported in (
@@ -189,6 +248,7 @@ class ToldAndFormattedTestCase(unittest.TestCase):
     def test_the_files_built_are_formatted(self) -> None:
         cases = [*BUILDS.items(), ("ingots/project", {})]
         cases += [("ingots/project", {"name": "ingot-otel", "class_prefix": "OTel"})]
+        cases += [("ingots/addon", ADDON)]
         # a name of one word and a short parent wrap the lines otherwise
         cases += [
             (ref, {**params, "name": "shop", "parent": "ingot_shop"})
@@ -229,6 +289,18 @@ class RefusedTestCase(unittest.TestCase):
         self.assertRefused(ref, BootstrapError, "needs a `name`", parent="shop")
         for name in ("for", "ingots"):  # a keyword, a package it would shadow
             self.assertRefused(ref, BootstrapError, "no name for a package", name=name)
+
+    def test_an_addon_is_named_so_and_is_in_the_root(self) -> None:
+        for given in (
+            {"name": "kafka"},
+            {"name": "ingot_kafka"},
+            {"parent": "shop"},
+            {"description": 'Kafka "for" Ingots'},
+        ):
+            [param] = given
+            self.assertRefused(
+                "ingots/addon", InvalidParamError, param, **{**ADDON, **given}
+            )
 
     def test_a_test_case_needs_the_path_of_a_class(self) -> None:
         for project in ("shop.project", "ShopProject"):

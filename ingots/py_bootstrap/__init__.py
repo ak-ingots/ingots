@@ -2,6 +2,7 @@
 ingots, ``ingots/<name>``."""
 
 __all__ = (
+    "addon",
     "command",
     "component",
     "entity",

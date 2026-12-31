@@ -18,7 +18,8 @@ In a package with `ak-py-bootstrap` among its dev dependencies it is
 
 ## What a bootstrap does
 
-- It adds **one thing** to a project that exists: a class and a test of it.
+- It adds **one thing** to a project that exists, but for `ingots/project`
+  and `ingots/addon`, which start one: a class and a test of it.
   It does not wire the thing into a project, the slot of your project is
   not guessed. The test declares a tiny project of its own with the thing
   in its slot, so the result is tested at once.
@@ -35,7 +36,7 @@ In a package with `ak-py-bootstrap` among its dev dependencies it is
 | Parameter | Meaning |
 | --- | --- |
 | `--name` | the name of the thing, kebab or snake case; the class and the module names come from it (`order-book`: `OrderBook`, `order_book.py`) |
-| `--parent` | the dotted package the module goes into, as `ingot_shop.orders`; **required** by every bootstrap but `project` and `test-case` |
+| `--parent` | the dotted package the module goes into, as `ingot_shop.orders`; **required** by every bootstrap but `addon`, `project` and `test-case` |
 | `--project` | `test-case` only: the dotted path of the project class, `shop.project.ShopProject` |
 
 The test goes to `tests/`, mirroring the package without its root:
@@ -48,6 +49,7 @@ may be empty as well: a flat application.
 
 | Bootstrap | Writes |
 | --- | --- |
+| `ingots/addon` | the repository of a new addon of `ak-ingots`: `Makefile`, `pyproject.toml`, the workflows, the changelog, `README.md`, and the project of `ingots/project` in it |
 | `ingots/project` | a project, its settings and logging units, `__main__.py` and a test; with no name, a flat application; `--class-prefix OTel` names its classes |
 | `ingots/unit` | a package with a unit, the domain of a part, and a test |
 | `ingots/entity` | an entity, `<Name>(Entity)`, and a test |
