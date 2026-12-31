@@ -1,0 +1,82 @@
+# @NAME@
+
+[![PyPI](https://img.shields.io/pypi/v/@NAME@.svg)](https://pypi.org/project/@NAME@/)
+[![Python](https://img.shields.io/pypi/pyversions/@NAME@.svg)](https://pypi.org/project/@NAME@/)
+[![ci](https://github.com/ak-ingots/@NAME@/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ak-ingots/@NAME@/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/ak-ingots/@NAME@/blob/main/LICENSE)
+
+<!-- Links must be absolute: this README also renders on PyPI. -->
+
+@DESCRIPTION@. An addon of [Ingots](https://github.com/ak-ingots/ingots).
+
+**Status:** pre-alpha, in development, not released.
+
+## For Consumers
+
+### Install
+
+```sh
+uv add @NAME@
+```
+
+### Integrate
+
+An application of Ingots has its own configs, settings, logging and project;
+each takes the class of the addon among its bases, as the
+[addon guide](https://github.com/ak-ingots/ingots/blob/main/docs/defaults/addon.md)
+of Ingots shows:
+
+```python
+from ingots.puer import Slot
+
+from @PYTHON_NAME@ import @CLASS_NAME@Project
+from @PYTHON_NAME@.logging import @CLASS_NAME@LoggingUnit
+from @PYTHON_NAME@.settings import @CLASS_NAME@Configs, @CLASS_NAME@SettingsUnit
+
+
+class AppConfigs(@CLASS_NAME@Configs):
+    pass
+
+
+class AppSettingsUnit(@CLASS_NAME@SettingsUnit):
+    configs = Slot(AppConfigs)
+
+
+class AppLoggingUnit(@CLASS_NAME@LoggingUnit):
+    project: "AppProject"
+
+
+class AppProject(@CLASS_NAME@Project):
+    env_configs_prefix = "APP"
+    settings = Slot(AppSettingsUnit)
+    logging = Slot(AppLoggingUnit)
+```
+
+### Configs
+
+Set as environment variables with the prefix of the project
+(`APP_@LEVEL_CONFIG@`), in a `--configs-file` or with `--config`.
+
+| Name | Default | Meaning |
+|---|---|---|
+| `@LEVEL_CONFIG@` | `INFO` | the level of the logger of the addon, `@PYTHON_NAME@` |
+
+## Development
+
+Requires [uv](https://docs.astral.sh/uv/) and `make`; uv fetches the
+interpreters it needs.
+
+```sh
+make                 # the target list
+make check           # everything CI runs: lint, test, coverage, wheel-test, cl-check
+make format          # isort, black
+make all             # build the sdist and the wheel into dist/
+```
+
+- Every change users should know about adds a news fragment to `changelog.d/`
+  (see [its README](https://github.com/ak-ingots/@NAME@/blob/main/changelog.d/README.md)).
+- A release is a pull request setting the version (`uv version X.Y.Z`) and
+  collating the changelog (`make cl-build VERSION=X.Y.Z`), then the tag
+  `vX.Y.Z` on `main`: the `release` workflow publishes the tested build to
+  TestPyPI, tests it as installed from there, then
+  publishes it to PyPI. Run by hand, it rehearses on TestPyPI only.

@@ -67,6 +67,4 @@ and the comments, are in the `CLAUDE.md` of the meta repository
 Composition follows ADR 0004 (static composition with typed slots; the
 dynamic and generics-based designs were rejected, do not propose them again),
 contract tests ADR 0005, design principles ADR 0006. The prototypes behind ADR
-0004 are in `ingots-libs/docs/design/extension-composition/`. The previous
-implementation (cloned as `ingots-libs/ingots-current/` when present) is a
-reference for the runner, CLI and defaults, not for composition.
+0004 are in `ingots-libs/docs/design/extension-composition/`.
