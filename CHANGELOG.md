@@ -5,6 +5,12 @@ are the previous implementation.
 
 <!-- towncrier release notes start -->
 
+## [0.43.0] - 2026-12-31
+### Added
+- A subclass of `OperationsRunner` may override `_check` and `_run_operation`, the steps every operation goes through, to measure the operations.
+- The bootstrap `ingots/addon`: the repository of a new addon, its checks, workflows, changelog and project, which passes its `make check`.
+- The bootstrap `ingots/project` takes `--class-prefix`, what its classes begin with, `OTel` of `ingot-otel`, and its test runs the entry point too.
+
 ## [0.42.0] - 2026-12-26
 ### Changed
 - **Breaking:** `TupleConfig` takes no bool for an int, as `IntConfig` and
