@@ -43,6 +43,12 @@ class Params(params.Params):
         pattern=OPTIONAL_DOTTED,
         cli_help="the package it goes into, dotted; empty is the root; needs a name",
     )
+    class_prefix = params.Param(
+        "",
+        pattern=r"([A-Z][A-Za-z0-9]*)?",
+        cli_help="what the classes begin with, as `OTel` of `ingot-otel`; "
+        "empty: made of the name",
+    )
 
     @params.computed
     def is_flat(self) -> str:
@@ -59,7 +65,8 @@ class Params(params.Params):
 
     @params.computed
     def class_name(self) -> str:
-        return "".join(word.title() for word in self._words.split())
+        made = "".join(word.title() for word in self._words.split())
+        return self.class_prefix or made
 
     @params.computed
     def package_path(self) -> str:
@@ -97,8 +104,14 @@ class Params(params.Params):
         return "python ." if self.is_flat else f"python -m {self._import_path}"
 
     @params.computed
+    def run_main(self) -> str:
+        if self.is_flat:
+            return 'runpy.run_path(".", run_name="__main__")'
+        return f'runpy.run_module("{self._import_path}", run_name="__main__")'
+
+    @params.computed
     def level_config(self) -> str:
-        package = f"{self._upper_name}_LOGGING_LEVEL"
+        package = f"{self.class_prefix.upper() or self._upper_name}_LOGGING_LEVEL"
         return "LOGGING_APP_LEVEL" if self.is_flat else package
 
     @params.computed
