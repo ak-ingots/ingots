@@ -48,7 +48,7 @@ may be empty as well: a flat application.
 
 | Bootstrap | Writes |
 | --- | --- |
-| `ingots/project` | a project, its settings and logging units, `__main__.py` and a test; with no name, a flat application |
+| `ingots/project` | a project, its settings and logging units, `__main__.py` and a test; with no name, a flat application; `--class-prefix OTel` names its classes |
 | `ingots/unit` | a package with a unit, the domain of a part, and a test |
 | `ingots/entity` | an entity, `<Name>(Entity)`, and a test |
 | `ingots/component` | a component with `SHUTDOWN_ORDER`, `_configure` and `_shut_down` |

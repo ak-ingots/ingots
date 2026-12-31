@@ -1,4 +1,8 @@
+import contextlib
+import io
 import logging
+import runpy
+from unittest import mock
 
 from ingots.testing import ProjectFixture, ProjectTestCase
 
@@ -19,3 +23,16 @@ class @CLASS_NAME@ProjectTestCase(ProjectTestCase):
         loggers = self.project.logging.build_loggers()
         for name in @LOGGER_NAMES@:
             self.assertEqual(loggers[name]["level"], logging.DEBUG)
+
+    def test_the_project_is_run(self) -> None:
+        out = io.StringIO()
+        with (
+            mock.patch("sys.argv", ["project", "--help"]),
+            # the logging of the test run stays as it is
+            mock.patch("ingots.defaults.logging.configure_startup_logging"),
+            contextlib.redirect_stdout(out),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            @RUN_MAIN@
+        self.assertEqual(raised.exception.code, 0)
+        self.assertIn("usage", out.getvalue())

@@ -147,6 +147,18 @@ class BuiltTestCase(unittest.TestCase):
         )
         self.assertRegex(shown, "DEMO_SHOP_LOGGING_LEVEL = ERROR")
 
+    def test_the_classes_of_a_project_take_the_prefix_given(self) -> None:
+        params = {"name": "ingot-otel", "class_prefix": "OTel"}
+        self.build("ingots/project", params)
+        for path, told in (
+            ("project.py", "class OTelProject(Project)"),
+            ("settings.py", "    OTEL_LOGGING_LEVEL = "),
+            ("logging.py", 'for name in ("ingot_otel",):'),
+        ):
+            self.assertIn(told, (self.root / "ingot_otel" / path).read_text())
+        (self.root / "tests/__init__.py").touch()
+        self.run_python("-m unittest discover -s tests -t .")
+
     def test_the_project_is_imported_for_its_types_from_where_it_is(self) -> None:
         # under TYPE_CHECKING: running it does not tell
         for params, path, imported in (
@@ -176,6 +188,7 @@ class ToldAndFormattedTestCase(unittest.TestCase):
 
     def test_the_files_built_are_formatted(self) -> None:
         cases = [*BUILDS.items(), ("ingots/project", {})]
+        cases += [("ingots/project", {"name": "ingot-otel", "class_prefix": "OTel"})]
         # a name of one word and a short parent wrap the lines otherwise
         cases += [
             (ref, {**params, "name": "shop", "parent": "ingot_shop"})
