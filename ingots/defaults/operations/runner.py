@@ -3,6 +3,7 @@
 __all__ = ("CALLER_UID", "RUN_UID", "OperationsRunner")
 
 import asyncio
+import contextlib
 import logging
 import typing as t
 
@@ -13,6 +14,8 @@ from .errors import OperationPermissionsError
 from .results import OperationsResults
 
 if t.TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from ingots.defaults.project import Project
     from ingots.puer import BoundFactories, BoundFactory
 
@@ -47,6 +50,10 @@ class OperationsRunner(Entity):
     the group as a whole, the policies of a change for one, and
     :meth:`run_each_in_group`, each on its own, the subscribers of an
     event.
+
+    The four are final. A subclass in the slot ``runner`` surrounds the two
+    steps every operation goes through, :meth:`_check` and
+    :meth:`_run_operation`: to measure them, for one.
     """
 
     project: "Project"
@@ -64,11 +71,9 @@ class OperationsRunner(Entity):
 
         :raises OperationPermissionsError: the caller may not run it.
         """
-        with RUN_UID.bind(metadata.run_uid), CALLER_UID.bind(metadata.caller.uid):
+        with _bind_uids(metadata):
             operation = factory()
-            await self.project.operations.checker.check(
-                factory.cls, operation.get_permissions(), metadata
-            )
+            await self._check(operation, metadata)
             return await self._run_operation(operation, parameters, metadata)
 
     @t.final
@@ -116,13 +121,10 @@ class OperationsRunner(Entity):
         :raises ExceptionGroup: some failed, their exceptions in the order
             of their classes.
         """
-        with RUN_UID.bind(metadata.run_uid), CALLER_UID.bind(metadata.caller.uid):
+        with _bind_uids(metadata):
             operations = factories()
-            checker = self.project.operations.checker
             for operation in operations:
-                await checker.check(
-                    type(operation), operation.get_permissions(), metadata
-                )
+                await self._check(operation, metadata)
             outcomes = await asyncio.gather(
                 *(
                     self._run_operation(operation, parameters, metadata)
@@ -158,14 +160,11 @@ class OperationsRunner(Entity):
         independent of each other, the subscribers of an event: a reaction
         does not depend on the others.
         """
-        with RUN_UID.bind(metadata.run_uid), CALLER_UID.bind(metadata.caller.uid):
-            checker = self.project.operations.checker
+        with _bind_uids(metadata):
             permitted = []
             for operation in factories():
                 try:
-                    await checker.check(
-                        type(operation), operation.get_permissions(), metadata
-                    )
+                    await self._check(operation, metadata)
                 except OperationPermissionsError as error:
                     logger.warning(
                         "<%s>: skipped: %r", type(operation).__qualname__, error
@@ -198,16 +197,30 @@ class OperationsRunner(Entity):
             elif isinstance(outcome, BaseException):
                 raise outcome  # a cancellation goes through, not a failure
 
-    @t.final
+    async def _check(
+        self, operation: "BaseOperation[t.Any, t.Any]", metadata: "OperationMetadata"
+    ) -> None:
+        """
+        Checks the caller of ``metadata`` for ``operation``, before it runs; in
+        a group, for every one before any runs. An override calls this one and
+        raises what it raised: returning, it lets the caller in.
+        """
+        await self.project.operations.checker.check(
+            type(operation), operation.get_permissions(), metadata
+        )
+
     async def _run_operation[ParametersType, ResultType](
         self,
         operation: "BaseOperation[ParametersType, ResultType]",
         parameters: ParametersType,
         metadata: "OperationMetadata",
     ) -> ResultType:
-        # an operation created, its caller checked, the context of the logs
-        # bound: what every run shares; a run that succeeds is logged at
-        # DEBUG alone, its cost on every call of a server
+        """
+        Runs ``operation``, its caller checked, the context of the logs bound:
+        what every run shares, alone or in a group. An override calls this one,
+        measuring it for one, and raises what it raised.
+        """
+        # a success is logged at DEBUG alone, its cost on every call of a server
         logger.debug("%r: started", operation)
         try:
             result = await operation._run(parameters, metadata)
@@ -216,3 +229,9 @@ class OperationsRunner(Entity):
             raise
         logger.debug("%r: done: %r -> %r", operation, parameters, result)
         return result
+
+
+@contextlib.contextmanager
+def _bind_uids(metadata: "OperationMetadata") -> "Iterator[None]":
+    with RUN_UID.bind(metadata.run_uid), CALLER_UID.bind(metadata.caller.uid):
+        yield

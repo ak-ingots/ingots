@@ -66,9 +66,17 @@ receipt = await project.operations.run(
   one with `create_run_uid()`, random unless a subclass of the unit decides
   otherwise.
 - `operations.run()` hands the operation to `operations.runner`, the same flow
-  for every run, its methods final. The runner binds the uid of the run, with
-  the uid of the caller, to the log context: `operation_run_uid` and
-  `operation_caller_uid` are in every log record of the run.
+  for every run, its four public methods final. The runner binds the uid of
+  the run, with the uid of the caller, to the log context:
+  `operation_run_uid` and `operation_caller_uid` are in every log record of
+  the run.
+- Every operation, alone or in a group, goes through two steps of the runner,
+  protected: `_check(operation, metadata)`, whether its caller may run it,
+  then `_run_operation(operation, parameters, metadata)`. A subclass in the
+  slot `runner` overrides them to surround each run, to measure it for one,
+  calls the base and raises what it raised. A group checks its caller for
+  every operation before any runs; in `run_all_in_group()` one refused, none
+  runs. An operation refused, or whose check failed, ends in `_check`.
 - An operation runs another through `operations.run()` too, passing its
   `metadata` on: a chain of operations is one run, under one uid, and each
   operation of it is checked for the caller. An operation running another for someone
